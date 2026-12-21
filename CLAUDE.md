@@ -18,6 +18,13 @@ Responda e escreva textos do produto em português do Brasil. Nomes de código t
 5. Animação só com `transform` e `opacity`, e sempre respeitando `prefers-reduced-motion`. Veja a skill `rota-animacoes`.
 6. No Electron, não ligar `nodeIntegration`, não desligar `sandbox`/`contextIsolation`, não afrouxar a CSP sem passar pelo agente de segurança.
 7. Commit e push só quando o André pedir.
+8. Guias só para quem está logado. Sem sessão, o app mostra apenas Entrar e Criar conta.
+
+## Como o André quer trabalhar
+
+- PRDs **não** passam por aprovação dele. Escreva, registre as suposições e siga para design e código.
+- Pergunte a ele só o que realmente depende dele (decisão de produto, preço, conta, credencial), numa lista curta e direta. Nunca peça "aprova?".
+- Enquanto a resposta não vem, siga com a melhor suposição e anote no PRD em "Decisões tomadas sem ele".
 
 ## Comandos
 
