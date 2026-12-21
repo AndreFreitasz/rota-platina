@@ -1,0 +1,22 @@
+{
+  "name": "@rota-platina/desktop",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Rota Platina para PC",
+  "author": "André Freitas",
+  "main": "dist/main.js",
+  "scripts": {
+    "build": "tsc -p .",
+    "start": "npm run build && electron .",
+    "dev": "npm run build && electron . --dev",
+    "test": "npm run build && node --test dist/protocolo.test.js",
+    "dist": "npm run build && electron-builder --win",
+    "dist:pasta": "npm run build && electron-builder --win --dir"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "electron": "45.8.2",
+    "electron-builder": "^26.18.0",
+    "typescript": "^5.9.3"
+  }
+}

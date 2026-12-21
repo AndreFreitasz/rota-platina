@@ -1,0 +1,17 @@
+{
+  "name": "rota-platina",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Guia de platinas do PlayStation com um especialista de IA.",
+  "workspaces": [
+    "apps/web",
+    "apps/desktop"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev -w apps/web",
+    "build:web": "npm run build -w apps/web",
+    "test": "npm run test -w apps/web && npm test -w apps/desktop",
+    "app:pc": "npm run build -w apps/web && npm start -w apps/desktop",
+    "instalador": "npm run build -w apps/web && npm run dist -w apps/desktop"
+  }
+}
