@@ -188,21 +188,15 @@ def aplicar_meta(db: Session, jogos: list[Jogo]) -> list[Jogo]:
 VERSAO_ROTEIRO = 3
 
 
-_URL_NO_TEXTO = re.compile(r"(?i)\bhttps?://\S+|\bwww\.\S+")
-
-
 def _limpo(texto: str | None, limite: int) -> str | None:
-    """Texto do roteiro sem endereços (links só passam pelo filtro de fontes) e com tamanho máximo."""
-    if texto is None:
-        return None
-    return " ".join(_URL_NO_TEXTO.sub("", texto).split())[:limite]
+    """Texto do roteiro sem citações nem endereços (links só passam pelo filtro de fontes), com tamanho máximo."""
+    from app.services.links import limpar_texto
+
+    return limpar_texto(texto, limite)
 
 
-def completar_roteiro(roteiro: Roteiro, trofeus: list) -> None:
-    """Saneia o texto, tira troféus que a IA inventou ou repetiu e põe numa etapa final os que ela esqueceu.
-    O roteiro é compartilhado: nada de link no texto e tudo com tamanho máximo (vide injeção vinda da web)."""
-    from app.schemas import Etapa, TrofeuNaEtapa
-
+def sanear_roteiro(roteiro: Roteiro) -> Roteiro:
+    """Limpa o texto de um roteiro (vale também para os já salvos)."""
     r = roteiro.resumo
     r.tempo_estimado = _limpo(r.tempo_estimado, 40)
     r.dicas = [d for d in (_limpo(d, 160) for d in r.dicas[:5]) if d]
@@ -214,7 +208,15 @@ def completar_roteiro(roteiro: Roteiro, trofeus: list) -> None:
         etapa.onde = _limpo(etapa.onde, 80)
         for t in etapa.trofeus:
             t.como = _limpo(t.como, 300) or ""
+    return roteiro
 
+
+def completar_roteiro(roteiro: Roteiro, trofeus: list) -> None:
+    """Saneia o texto, tira troféus que a IA inventou ou repetiu e põe numa etapa final os que ela esqueceu.
+    O roteiro é compartilhado: nada de link no texto e tudo com tamanho máximo (vide injeção vinda da web)."""
+    from app.schemas import Etapa, TrofeuNaEtapa
+
+    sanear_roteiro(roteiro)
     por_id = {t.id: t for t in trofeus}
     vistos: set[int] = set()
     for etapa in roteiro.etapas:
@@ -247,7 +249,7 @@ def roteiro_salvo(db: Session, jogo_id: str) -> Roteiro | None:
         dados = json.loads(linha.dados)
         if not isinstance(dados, dict) or dados.get("versao") != VERSAO_ROTEIRO:
             return None
-        return Roteiro.model_validate(dados["roteiro"])
+        return sanear_roteiro(Roteiro.model_validate(dados["roteiro"]))
     except Exception:
         return None
 

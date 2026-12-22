@@ -6,11 +6,12 @@ import type { RespostaEspecialista } from "@/lib/tipos";
 
 import { Icone } from "./Icones";
 import { ListaFontes, ListaVideos } from "./Referencias";
+import { TextoDestaque, semMarcas } from "./TextoDestaque";
 
 // Texto que a leitura por voz fala: a resposta e, em seguida, os passos em ordem.
 export function falaDaResposta(r: RespostaEspecialista): string {
-  const passos = r.passos.map((p, i) => `Passo ${i + 1}: ${p}`).join(" ");
-  return [r.resposta, passos && `Passo a passo. ${passos}`].filter(Boolean).join(" ");
+  const passos = r.passos.map((p, i) => `Passo ${i + 1}: ${semMarcas(p)}`).join(" ");
+  return [semMarcas(r.resposta), passos && `Passo a passo. ${passos}`].filter(Boolean).join(" ");
 }
 
 function paragrafos(texto: string): string[] {
@@ -67,7 +68,9 @@ export function CartaoResposta({
 
       <div className="resposta__texto">
         {paragrafos(r.resposta).map((p, i) => (
-          <p key={i}>{p}</p>
+          <p key={i}>
+            <TextoDestaque texto={p} />
+          </p>
         ))}
       </div>
 
@@ -77,7 +80,7 @@ export function CartaoResposta({
             <li key={i} className="aviso-perdivel">
               <Icone nome="alerta" tamanho={18} />
               <span>
-                <strong>Perdível</strong> {p}
+                <strong>Perdível</strong> <TextoDestaque texto={p} />
               </span>
             </li>
           ))}
@@ -93,7 +96,9 @@ export function CartaoResposta({
                 <span className="passos__numero" aria-hidden="true">
                   {i + 1}
                 </span>
-                <span>{p}</span>
+                <span>
+                  <TextoDestaque texto={p} />
+                </span>
               </li>
             ))}
           </ol>

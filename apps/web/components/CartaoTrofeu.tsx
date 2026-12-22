@@ -3,6 +3,7 @@ import type { Nivel, Trofeu } from "@/lib/tipos";
 import { Capa } from "./Capa";
 import { Emblema } from "./Emblema";
 import { Icone } from "./Icones";
+import { TextoDestaque, semMarcas } from "./TextoDestaque";
 
 const NOME_NIVEL: Record<Nivel, string> = { bronze: "Bronze", prata: "Prata", ouro: "Ouro", platina: "Platina" };
 const COR_NIVEL: Record<Nivel, string> = {
@@ -100,7 +101,9 @@ export function CartaoTrofeu({ trofeu: t }: { trofeu: Trofeu }) {
             <Icone nome="alvo" tamanho={14} />
             Como conquistar
           </span>
-          <p>{t.como}</p>
+          <p>
+            <TextoDestaque texto={t.como} />
+          </p>
         </div>
       )}
     </div>

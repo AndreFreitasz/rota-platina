@@ -11,6 +11,7 @@ import { Emblema } from "./Emblema";
 import { Icone } from "./Icones";
 import { Dicas, PainelResumo } from "./PainelResumo";
 import { ListaFontes, ListaVideos, temReferencias } from "./Referencias";
+import { TextoDestaque } from "./TextoDestaque";
 
 type Filtro = "faltam" | "todos";
 
@@ -173,7 +174,11 @@ export function Roteiro({ resumo, etapas, fontes = [], videos = [] }: { resumo: 
                           transition={{ duration: reduzir ? 0 : duracao.transicao, ease: curva.saida }}
                         >
                           <div className="etapa__conteudo">
-                            {etapa.descricao && <p className="etapa__descricao">{etapa.descricao}</p>}
+                            {etapa.descricao && (
+                              <p className="etapa__descricao">
+                                <TextoDestaque texto={etapa.descricao} />
+                              </p>
+                            )}
                             {visiveis.length > 0 ? (
                               <ul className="trofeus-lista">
                                 {visiveis.map((t, j) => (

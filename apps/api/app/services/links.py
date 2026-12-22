@@ -57,6 +57,31 @@ def dominio_permitido(host: str | None, dominios: list[str]) -> bool:
     return any(host == d or host.endswith("." + d) for d in dominios)
 
 
+_CITACAO = re.compile(r"\s*\(\s*\[[^\]]*\]\([^)]*\)\s*\)")  # ([site.com](https://...))
+_LINK_MD = re.compile(r"\[([^\]]+)\]\([^)]*\)")  # [texto](https://...) -> texto
+_URL_SOLTA = re.compile(r"(?i)\bhttps?://\S+|\bwww\.\S+")
+_NUMERACAO = re.compile(r"^\s*(?:passo\s*)?\d{1,2}\s*[.):-]\s*", re.IGNORECASE)
+
+
+def limpar_texto(texto: str | None, limite: int, paragrafos: bool = False) -> str | None:
+    """Texto da IA para a tela: sem citações e links no meio (eles vão em fontes), com tamanho máximo.
+    Mantém **negrito**, que o app mostra como destaque."""
+    if texto is None:
+        return None
+    texto = _URL_SOLTA.sub("", _LINK_MD.sub(r"\1", _CITACAO.sub("", texto)))
+    if paragrafos:
+        blocos = [" ".join(b.split()) for b in re.split(r"\n\s*\n", texto)]
+        texto = "\n\n".join(b for b in blocos if b)
+    else:
+        texto = " ".join(texto.split())
+    return texto[:limite]
+
+
+def limpar_passo(texto: str, limite: int = 400) -> str:
+    """Passo sem a numeração que a IA às vezes repete (a tela já numera)."""
+    return _NUMERACAO.sub("", limpar_texto(texto, limite) or "")
+
+
 def filtrar(
     fontes: list[Fonte],
     videos: list,

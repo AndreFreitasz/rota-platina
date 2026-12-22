@@ -7,6 +7,7 @@ import type { EtapaRoteiro, Nivel, ResumoRoteiro } from "@/lib/tipos";
 
 import { Emblema } from "./Emblema";
 import { Icone } from "./Icones";
+import { TextoDestaque } from "./TextoDestaque";
 
 const NIVEIS: Nivel[] = ["bronze", "prata", "ouro", "platina"];
 const NOMES: Record<Nivel, string> = { bronze: "de bronze", prata: "de prata", ouro: "de ouro", platina: "de platina" };
@@ -167,7 +168,9 @@ export function Dicas({ dicas }: { dicas?: string[] }) {
       </h3>
       <ul className="dicas__lista">
         {lista.map((d, i) => (
-          <li key={i}>{d}</li>
+          <li key={i}>
+            <TextoDestaque texto={d} />
+          </li>
         ))}
       </ul>
     </section>
