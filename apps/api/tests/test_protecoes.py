@@ -492,3 +492,19 @@ def test_perguntas_tem_teto_por_plano_menos_nas_contas_sem_limite(cliente, conta
     monkeypatch.setattr(settings, "ia_sem_limite", [email])
     monkeypatch.setattr(settings, "limite_ia_por_dia", 0)
     assert [cliente.post("/guia/pergunta", json=pergunta, headers=cabecalhos).status_code for _ in range(3)] == [200, 200, 200]
+
+
+def test_teto_de_gasto_da_openai_vira_mensagem_clara(cliente, conta_com_psn, monkeypatch):
+    from app.main import especialista as dependencia
+    from app.main import app as aplicacao
+    from app.services.especialista import Especialista, IAIndisponivel
+
+    class SemCredito(Especialista):
+        async def perguntar(self, *a, **k):
+            raise IAIndisponivel("RateLimitError", teto_de_gasto=True)
+
+    aplicacao.dependency_overrides[dependencia] = lambda: SemCredito("demo", None, "x")
+    cabecalhos, _, _ = conta_com_psn
+    r = cliente.post("/guia/pergunta", json={"jogo_id": JOGO, "pergunta": "Como faço o troféu?"}, headers=cabecalhos)
+    aplicacao.dependency_overrides.pop(dependencia, None)
+    assert r.status_code == 503 and "teto de gasto" in r.json()["detail"]

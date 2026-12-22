@@ -147,6 +147,10 @@ _log = logging.getLogger("rota.ia")
 class IAIndisponivel(Exception):
     """A IA não respondeu ou respondeu fora do formato. Detalhes ficam fora da resposta ao usuário."""
 
+    def __init__(self, motivo: str = "", teto_de_gasto: bool = False) -> None:
+        super().__init__(motivo)
+        self.teto_de_gasto = teto_de_gasto
+
 
 class Especialista:
     def __init__(
@@ -202,7 +206,13 @@ class Especialista:
                 getattr(erro, "param", None),
                 getattr(erro, "request_id", None),
             )
-            raise IAIndisponivel(type(erro).__name__) from erro
+            # 429 de cota/limite de gasto da OpenAI: o teto mensal da conta foi atingido.
+            teto = getattr(erro, "status_code", None) == 429 and str(codigo) in (
+                "insufficient_quota",
+                "billing_hard_limit_reached",
+                "billing_limit_reached",
+            )
+            raise IAIndisponivel(type(erro).__name__, teto_de_gasto=teto) from erro
 
     async def _chamar_openai(
         self,

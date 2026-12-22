@@ -252,7 +252,12 @@ async def _jogo_sem_trofeus(_: Request, __: JogoNaoEncontrado):
 
 
 @app.exception_handler(IAIndisponivel)
-async def _ia_fora(_: Request, __: IAIndisponivel):
+async def _ia_fora(_: Request, erro: IAIndisponivel):
+    if getattr(erro, "teto_de_gasto", False):
+        return JSONResponse(
+            status_code=503,
+            content={"detail": "O Especialista chegou ao teto de gasto do mês. Ele volta quando o ciclo virar."},
+        )
     return JSONResponse(status_code=503, content={"detail": "O Especialista não respondeu agora. Tente de novo em instantes."})
 
 
