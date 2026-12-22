@@ -9,7 +9,8 @@ import { AnelProgresso } from "@/components/AnelProgresso";
 import { Capa } from "@/components/Capa";
 import { falaDaResposta } from "@/components/CartaoResposta";
 import { Especialista, useConversa } from "@/components/Especialista";
-import { EsperaPesquisa } from "@/components/EsperaPesquisa";
+import { CartaoTrofeu } from "@/components/CartaoTrofeu";
+import { ETAPAS_PASSO, ETAPAS_ROTEIRO, EsperaPesquisa } from "@/components/EsperaPesquisa";
 import { Roteiro } from "@/components/Roteiro";
 import {
   ErroDaApi,
@@ -18,6 +19,7 @@ import {
   buscarMeta,
   buscarProximoPasso,
   buscarRoteiro,
+  buscarTrofeus,
   marcarPassoFeito,
   passoGuardado,
   perguntarAoEspecialista,
@@ -131,6 +133,13 @@ function GuiaDoJogo({
   const [versao, setVersao] = useState(0);
   const [capitulo, setCapitulo] = useState<string | undefined>();
   const [passo, setPasso] = useState<ProximoPasso | null>(() => passoGuardado(jogo.id));
+  // Troféus do jogo, para mostrar o troféu que o próximo passo busca (nome, descrição, ícone e progresso).
+  const [listaTrofeus, setListaTrofeus] = useState<Trofeu[] | null>(trofeus ?? null);
+  useEffect(() => {
+    if (passo?.trofeu_id == null || listaTrofeus) return;
+    buscarTrofeus(jogo.id).then(setListaTrofeus).catch(() => undefined);
+  }, [passo?.trofeu_id, listaTrofeus, jogo.id]);
+  const trofeuDoPasso = passo?.trofeu_id != null ? listaTrofeus?.find((t) => t.id === passo.trofeu_id) : undefined;
   const [pensando, setPensando] = useState(false);
   const [erroPasso, setErroPasso] = useState<string | null>(null);
   const reduzir = useReducedMotion();
@@ -219,6 +228,8 @@ function GuiaDoJogo({
       titulo="Pesquisando guias e montando o roteiro até a platina…"
       detalhe="Na primeira vez leva de 1 a 3 min. Depois o roteiro fica guardado e abre na hora."
       desde={roteiroDesde}
+      etapas={ETAPAS_ROTEIRO}
+      intervalo={12}
     />
   );
   const montarRoteiro = (
@@ -319,14 +330,18 @@ function GuiaDoJogo({
                   {foraDaBiblioteca ? null : pensando ? (
                     <motion.div
                       key="pensando"
-                      className="cartao cartao--carregando passo--pensando"
-                      aria-busy="true"
                       initial={reduzir ? false : { opacity: 0 }}
                       animate={{ opacity: 1 }}
                       exit={reduzir ? undefined : { opacity: 0 }}
                       transition={{ duration: reduzir ? 0 : duracao.micro, ease: curva.saida }}
                     >
-                      <span className="discreto">O Especialista está montando seu próximo passo…</span>
+                      <EsperaPesquisa
+                        titulo="O Especialista está montando seu próximo passo…"
+                        detalhe="Costuma levar uns 15 s."
+                        etapas={ETAPAS_PASSO}
+                        intervalo={4}
+                        compacta
+                      />
                     </motion.div>
                   ) : passo ? (
                     <motion.article
@@ -337,6 +352,12 @@ function GuiaDoJogo({
                       exit={reduzir ? undefined : { opacity: 0, x: -24 }}
                       transition={{ duration: reduzir ? 0 : duracao.transicao, ease: curva.saida }}
                     >
+                      {trofeuDoPasso && (
+                        <div className="passo__trofeu">
+                          <small className="rotulo">Troféu deste passo</small>
+                          <CartaoTrofeu trofeu={{ ...trofeuDoPasso, como: null }} />
+                        </div>
+                      )}
                       <small className="rotulo">Próximo passo</small>
                       <h2>{semMarcas(passo.titulo)}</h2>
                       <p>

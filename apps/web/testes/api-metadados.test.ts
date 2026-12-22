@@ -40,9 +40,9 @@ describe("passos feitos (modo demonstração)", () => {
 
   it("marcar como feito apaga o passo guardado (o próximo vem novo da IA)", () => {
     lembrarPasso(JOGO, passo);
-    expect(localStorage.getItem(`rp_passo2_${JOGO}`)).not.toBeNull();
+    expect(localStorage.getItem(`rp_passo3_${JOGO}`)).not.toBeNull();
     marcarPassoFeito(JOGO, passo.titulo);
-    expect(localStorage.getItem(`rp_passo2_${JOGO}`)).toBeNull();
+    expect(localStorage.getItem(`rp_passo3_${JOGO}`)).toBeNull();
   });
 
   it("lista corrompida no aparelho não quebra", () => {

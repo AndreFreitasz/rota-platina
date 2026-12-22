@@ -120,11 +120,14 @@ def _roteiro_compacto(roteiro: Roteiro | None, trofeus: list[Trofeu], limite: in
     return saida
 
 
-def _dados(jogo: Jogo, trofeus: list[Trofeu], extra: dict[str, Any] | None = None) -> str:
+def _dados(jogo: Jogo, trofeus: list[Trofeu], extra: dict[str, Any] | None = None, enxuto: bool = False) -> str:
+    # enxuto: troféus já conquistados vão só com id e nome (menos texto, resposta mais rápida).
     conteudo = {
         "jogo": {"nome": jogo.nome, "plataforma": jogo.plataforma, "progresso": jogo.progresso},
         "trofeus": [
-            {
+            {"id": t.id, "nome": t.nome, "conquistado": True}
+            if enxuto and t.conquistado
+            else {
                 "id": t.id,
                 "nome": t.nome,
                 "descricao": t.descricao,
@@ -303,15 +306,24 @@ class Especialista:
                 "capitulo_informado": capitulo,
                 "pergunta_do_jogador": pergunta,
                 "passos_ja_feitos": feitos or [],
-                "roteiro_do_jogo": _roteiro_compacto(roteiro, trofeus),
+                "roteiro_do_jogo": _roteiro_compacto(roteiro, trofeus, limite=5000),
             },
+            enxuto=True,
         )
         if feitos:
             texto += "\nNão repita os passos já feitos; continue a partir deles."
         if roteiro is not None:
             texto += "\nUse o roteiro do jogo (pesquisado em guias) para ser específico: missão, local e o que fazer."
-        texto += "\nQual é o próximo passo deste jogador rumo à platina?"
-        passo, _ = await self._chamar(ProximoPasso, FERRAMENTA_PASSO, texto, 6000)
+        texto += (
+            "\nQual é o próximo passo deste jogador rumo à platina? Em 'trofeu_id', o ID do troféu que o passo"
+            " busca (da lista, ainda não conquistado)."
+        )
+        passo, _ = await self._chamar(ProximoPasso, FERRAMENTA_PASSO, texto, 4000)
+        # Só IDs que existem e ainda faltam: a tela mostra o troféu do passo com nome, descrição e progresso.
+        pendentes = {t.id for t in trofeus if not t.conquistado}
+        passo.trofeus_relacionados = [i for i in passo.trofeus_relacionados if i in pendentes][:5]
+        if passo.trofeu_id not in pendentes:
+            passo.trofeu_id = passo.trofeus_relacionados[0] if passo.trofeus_relacionados else None
         passo.titulo = links.limpar_texto(passo.titulo, 160) or passo.titulo
         passo.detalhe = links.limpar_texto(passo.detalhe, 800) or ""
         passo.pontos_de_atencao = [p for p in (links.limpar_texto(p, 300) for p in passo.pontos_de_atencao[:4]) if p]
@@ -390,6 +402,7 @@ def _passo_demo(capitulo: str | None) -> ProximoPasso:
         pontos_de_atencao=["Perdível no Capítulo 6: fale com o ferreiro antes de cruzar o portão."],
         pergunta=None if capitulo else "Em que capítulo você está?",
         trofeus_relacionados=[6],
+        trofeu_id=6,
     )
 
 

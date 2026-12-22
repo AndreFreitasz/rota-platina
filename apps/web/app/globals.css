@@ -764,3 +764,10 @@ button { font: inherit; color: inherit; }
 .cartao-platina__texto strong { padding-block: 0.12em; line-height: max(1.2, var(--tema-altura, 1.15)); }
 .campo__ver { min-height: 44px; }
 .acesso__troca a, .acesso__troca .link-botao { display: inline-flex; align-items: center; min-height: 44px; }
+
+/* Próximo passo: o troféu que ele busca, em cima do resumo */
+.passo__trofeu { display: flex; flex-direction: column; gap: 8px; padding-bottom: 14px; margin-bottom: 2px; border-bottom: 1px solid var(--linha); }
+.passo__trofeu .trofeu-cartao { margin: 0; }
+/* Espera compacta (próximo passo): mesma linguagem da pesquisa, menor */
+.espera--compacta { min-height: 0; }
+.espera__frase { display: block; min-height: 1.4em; }

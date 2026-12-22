@@ -234,7 +234,7 @@ export async function buscarProximoPasso(params: {
 }
 
 // Sobe quando a IA do próximo passo melhora: os passos guardados antes são pedidos de novo uma vez.
-export const CHAVE_PASSO = "rp_passo2_";
+export const CHAVE_PASSO = "rp_passo3_";
 
 // O último próximo passo fica guardado no aparelho: abrir o guia de novo não gasta a IA.
 export function lembrarPasso(jogoId: string, passo: ProximoPasso) {

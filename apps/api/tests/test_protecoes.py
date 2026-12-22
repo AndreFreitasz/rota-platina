@@ -508,3 +508,31 @@ def test_teto_de_gasto_da_openai_vira_mensagem_clara(cliente, conta_com_psn, mon
     r = cliente.post("/guia/pergunta", json={"jogo_id": JOGO, "pergunta": "Como faço o troféu?"}, headers=cabecalhos)
     aplicacao.dependency_overrides.pop(dependencia, None)
     assert r.status_code == 503 and "teto de gasto" in r.json()["detail"]
+
+
+@pytest.mark.anyio
+async def test_proximo_passo_aponta_um_trofeu_que_existe_e_ainda_falta():
+    from app.schemas import ProximoPasso
+
+    jogo, trofeus = await _jogo_e_trofeus()
+    feito = next(t for t in trofeus if t.conquistado)
+    falta = next(t for t in trofeus if not t.conquistado)
+    respostas = iter([
+        ProximoPasso(titulo="a", detalhe="b", trofeu_id=falta.id),
+        ProximoPasso(titulo="a", detalhe="b", trofeu_id=feito.id, trofeus_relacionados=[99999, falta.id]),
+        ProximoPasso(titulo="a", detalhe="b", trofeu_id=123456),
+    ])
+    pedidos = []
+
+    class Respostas:
+        async def parse(self, **kwargs):
+            pedidos.append(kwargs["input"])
+            return SimpleNamespace(output=[], status="completed", output_parsed=next(respostas))
+
+    ia = Especialista("openai", "sk-teste", "gpt-5.6-luna")
+    ia._cliente = SimpleNamespace(responses=Respostas())
+    assert (await ia.proximo_passo(jogo, trofeus, None, None)).trofeu_id == falta.id
+    assert (await ia.proximo_passo(jogo, trofeus, None, None)).trofeu_id == falta.id  # conquistado vira o relacionado
+    assert (await ia.proximo_passo(jogo, trofeus, None, None)).trofeu_id is None  # inventado some
+    # troféu já conquistado vai enxuto (sem descrição): menos texto, resposta mais rápida
+    assert feito.descricao not in pedidos[0] or not feito.descricao

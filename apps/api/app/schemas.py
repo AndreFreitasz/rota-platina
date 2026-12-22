@@ -72,6 +72,9 @@ class ProximoPasso(BaseModel):
         default=None, description="Uma pergunta ao jogador quando faltar contexto, como o capítulo."
     )
     trofeus_relacionados: list[int] = Field(default_factory=list)
+    trofeu_id: int | None = Field(
+        default=None, description="ID (da lista) do troféu que este passo busca; null se não for um troféu específico."
+    )
 
 
 class PedidoRoteiro(BaseModel):

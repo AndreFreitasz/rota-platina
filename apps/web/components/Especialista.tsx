@@ -9,7 +9,7 @@ import { useVoz } from "@/lib/useVoz";
 
 import { CartaoResposta } from "./CartaoResposta";
 import { Emblema } from "./Emblema";
-import { EsperaPesquisa } from "./EsperaPesquisa";
+import { ETAPAS_PERGUNTA, EsperaPesquisa } from "./EsperaPesquisa";
 import { Icone } from "./Icones";
 
 export const LIMITE_PERGUNTA = 1000;
@@ -280,7 +280,7 @@ export function Especialista({
         </div>
       </form>
 
-      {pendente && <EsperaPesquisa pergunta={pendente} desde={pendenteDesde} />}
+      {pendente && <EsperaPesquisa pergunta={pendente} desde={pendenteDesde} etapas={ETAPAS_PERGUNTA} />}
 
       {erro && !pendente && (
         <div className="aviso-erro" role="alert">

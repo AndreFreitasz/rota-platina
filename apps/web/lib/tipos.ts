@@ -142,6 +142,8 @@ export interface ProximoPasso {
   detalhe: string;
   pontos_de_atencao: string[];
   pergunta?: string | null;
+  trofeus_relacionados?: number[];
+  trofeu_id?: number | null; // o troféu que este passo busca
 }
 
 export interface EtapaRoteiro {

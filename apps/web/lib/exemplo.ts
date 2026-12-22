@@ -84,6 +84,7 @@ export const passosExemplo: ProximoPasso[] = [
     detalhe: "Dois ficam atrás da cachoeira congelada. O terceiro está no baú do guarda, na torre leste.",
     pontos_de_atencao: ["Perdível no Capítulo 6: fale com o ferreiro antes de cruzar o portão."],
     pergunta: "Em que capítulo você está?",
+    trofeu_id: 8,
   },
   {
     titulo: "Derrote o Guardião sem usar poções",
