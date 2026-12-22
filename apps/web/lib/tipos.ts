@@ -16,6 +16,7 @@ export interface Jogo {
   conquistados: Contagem;
   total: Contagem;
   guia_completo?: boolean;
+  atualizado_em?: string | null;
 }
 
 export interface Trofeu {
@@ -51,4 +52,18 @@ export interface ResumoRoteiro {
   jogadas: number;
   perdiveis: number;
   online: boolean;
+}
+
+export interface Usuario {
+  id: number;
+  nome: string;
+  email: string;
+  psn_online_id: string | null;
+  plano: "gratis" | "pro";
+}
+
+export interface SessaoCriada {
+  token: string;
+  expira_em: string;
+  usuario: Usuario;
 }

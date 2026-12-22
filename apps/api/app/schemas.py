@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, StringConstraints
+from pydantic import BaseModel, EmailStr, Field, StringConstraints
 
 Nivel = Literal["bronze", "prata", "ouro", "platina"]
 
@@ -44,7 +44,6 @@ class Trofeu(BaseModel):
 
 
 class PedidoProximoPasso(BaseModel):
-    online_id: OnlineId
     jogo_id: JogoId
     plataforma: Plataforma = "PS5"
     capitulo: Annotated[str, StringConstraints(max_length=80)] | None = None
@@ -64,7 +63,6 @@ class ProximoPasso(BaseModel):
 
 
 class PedidoRoteiro(BaseModel):
-    online_id: OnlineId
     jogo_id: JogoId
     plataforma: Plataforma = "PS5"
 
@@ -90,3 +88,43 @@ class Roteiro(BaseModel):
     )
     resumo: ResumoRoteiro
     etapas: list[Etapa]
+
+
+# ---------- Contas ----------
+
+Nome = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+Senha = Annotated[str, StringConstraints(min_length=8, max_length=128)]
+
+
+class PedidoCadastro(BaseModel):
+    nome: Nome
+    email: EmailStr
+    senha: Senha
+
+
+class PedidoEntrar(BaseModel):
+    email: EmailStr
+    # Sem mínimo aqui: quem entra com senha curta recebe o mesmo "e-mail ou senha incorretos".
+    senha: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+
+
+class PedidoConectarPSN(BaseModel):
+    online_id: OnlineId
+
+
+class PedidoExcluirConta(BaseModel):
+    senha: Annotated[str, StringConstraints(min_length=1, max_length=128)]
+
+
+class Usuario(BaseModel):
+    id: int
+    nome: str
+    email: str
+    psn_online_id: str | None = None
+    plano: Literal["gratis", "pro"] = "gratis"
+
+
+class SessaoCriada(BaseModel):
+    token: str
+    expira_em: datetime
+    usuario: Usuario

@@ -2,6 +2,8 @@
 
 Guia de platinas do PlayStation que pega o jogador pela mão: você escolhe o jogo que está jogando e o app diz o próximo passo, avisa o que é perdível e mostra o roteiro completo até a platina. Um especialista de IA (Claude) responde dúvidas no guia, por texto ou voz.
 
+Para usar, crie uma conta (e-mail e senha) e conecte sua ID online da PSN. Os guias só abrem com a conta logada.
+
 Roda numa segunda tela (celular, navegador ou o app de PC) enquanto você joga no console.
 
 ## O que tem aqui
@@ -48,13 +50,14 @@ O `.exe` ainda não é assinado: o Windows mostra o aviso do SmartScreen ("Mais 
 ## Testes
 
 ```bash
-cd apps/api && pytest -q     # 11 testes
+cd apps/api && pytest -q     # 26 testes
 npm test                     # web (Vitest) + desktop (node:test)
 ```
 
 ## Segurança, em uma linha cada
 
 - O NPSSO da PSN e a chave da Anthropic ficam só no servidor, em variáveis `RP_*`. Nunca no web, no app de PC ou no git.
+- Senhas com Argon2id; tokens de sessão guardados só como hash; limites em Entrar e Criar conta.
 - Use o NPSSO de uma conta PSN dedicada ao serviço, nunca a sua pessoal.
 - A API limita chamadas por IP (IA: 10/min, roteiro: 5/min) e trata o que vem da PSN como dado, não como instrução para a IA.
 - O app de PC roda com `sandbox`, `contextIsolation`, sem Node na página, CSP própria e só libera o microfone.

@@ -4,8 +4,8 @@ Responda e escreva textos do produto em português do Brasil. Nomes de código t
 
 ## Mapa
 
-- `apps/api` FastAPI. Rotas em `app/main.py`, PSN em `app/services/psn.py`, IA em `app/services/especialista.py`, contratos em `app/schemas.py`.
-- `apps/web` Next.js com `output: "export"` (sem servidor Node em produção). Tokens visuais em `app/globals.css`, de movimento em `lib/movimento.ts`.
+- `apps/api` FastAPI. Rotas em `app/main.py`, PSN em `app/services/psn.py`, IA em `app/services/especialista.py`, contas em `app/services/contas.py` e `app/db.py`, contratos em `app/schemas.py`.
+- `apps/web` Next.js com `output: "export"` (sem servidor Node em produção). Tokens visuais em `app/globals.css`, de movimento em `lib/movimento.ts`. Sessão em `lib/sessao.tsx`, acesso às páginas em `components/Guarda.tsx`.
 - `apps/desktop` Electron. Serve `apps/web/out` pelo protocolo `app://rota-platina`.
 - Design de referência (canvas): https://claude.ai/artifact/71oZ62u8JpKs1fmWTNYzka
 

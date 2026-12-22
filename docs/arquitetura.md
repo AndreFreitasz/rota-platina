@@ -10,13 +10,25 @@ O web é estático: pode ir para Cloudflare Pages, Vercel ou qualquer CDN. O app
 
 ## API (`apps/api`)
 
-| Rota | Limite | O que faz |
-|---|---|---|
-| `GET /health` | livre | Saúde |
-| `GET /jogadores/{online_id}/jogos` | 60/min | Jogos e progresso |
-| `GET /jogadores/{online_id}/jogos/{jogo_id}/trofeus` | 60/min | Troféus do jogo |
-| `POST /guia/proximo-passo` | 10/min | Especialista: próximo passo ou resposta |
-| `POST /guia/roteiro` | 5/min | Guia geral da IA para jogos sem guia completo |
+| Rota | Login | Limite | O que faz |
+|---|---|---|---|
+| `GET /health` | não | livre | Saúde |
+| `POST /auth/cadastro` | não | 3/min, 20/h | Cria a conta e devolve o token |
+| `POST /auth/entrar` | não | 5/min, 30/h | Devolve um token novo |
+| `POST /auth/sair` | sim | 60/min | Revoga o token atual |
+| `GET /eu` | sim | 60/min | Dados da conta |
+| `PUT /eu/psn` | sim | 60/min | Conecta a ID da PSN (confere na PSN antes) |
+| `DELETE /eu` | sim | 5/min | Exclui a conta (pede a senha) |
+| `GET /eu/jogos` | sim + PSN | 60/min | Jogos e progresso da conta |
+| `GET /eu/jogos/{jogo_id}/trofeus` | sim + PSN | 60/min | Troféus do jogo |
+| `POST /guia/proximo-passo` | sim + PSN | 10/min | Especialista: próximo passo ou resposta |
+| `POST /guia/roteiro` | sim + PSN | 5/min | Guia geral da IA para jogos sem guia completo |
+
+Não existe rota que aceite uma ID da PSN qualquer: tudo sai da conta logada, para ninguém usar a nossa conta PSN para consultar terceiros.
+
+- **Contas**: SQLAlchemy. SQLite no desenvolvimento, Postgres em produção (`RP_DATABASE_URL`, extra `postgres`). As tabelas nascem sozinhas por enquanto; quando o esquema mudar em produção, entra o Alembic.
+- **Senhas**: Argon2id (`argon2-cffi`). Login com e-mail inexistente gasta o mesmo tempo que com senha errada, e a mensagem é a mesma.
+- **Sessão**: token aleatório de 256 bits no cabeçalho `Authorization: Bearer`. O banco guarda só o SHA-256. Vale 30 dias (`RP_SESSAO_DIAS`) e sair revoga.
 
 - **Modo demonstração**: sem `RP_PSN_NPSSO` ou sem `RP_ANTHROPIC_API_KEY`, a parte que falta responde com dados de exemplo. `/docs` só aparece nesse modo.
 - **Cache**: respostas da PSN ficam 10 min em memória (`RP_CACHE_SEGUNDOS`). Para mais de uma instância, trocar por Redis.
@@ -25,8 +37,9 @@ O web é estático: pode ir para Cloudflare Pages, Vercel ou qualquer CDN. O app
 
 ## Web (`apps/web`)
 
-- Páginas: `/` (Início), `/jogo/?id=` (Guia: Agora e Roteiro), `/perfil/`, `/platina/` (prévia da celebração).
-- `NEXT_PUBLIC_API_URL` aponta para a API. Sem ela, usa `lib/exemplo.ts`.
+- Páginas: `/entrar/`, `/cadastro/`, `/conectar-psn/`, `/` (Início), `/jogo/?id=` (Guia: Agora e Roteiro), `/perfil/`, `/platina/` (prévia da celebração).
+- `components/Guarda.tsx` decide o acesso: sem sessão, só Entrar e Criar conta; sem ID da PSN, só Conectar PSN. A sessão fica em `lib/sessao.tsx` e o token no `localStorage`.
+- `NEXT_PUBLIC_API_URL` aponta para a API. Sem ela, usa `lib/exemplo.ts` e uma conta de demonstração guardada só no aparelho.
 - Voz: Web Speech API (reconhecimento e fala em pt-BR). No Electron o reconhecimento do Chromium depende de serviço do Google e pode não funcionar; o plano é transcrever no servidor.
 
 ## App de PC (`apps/desktop`)
@@ -38,7 +51,8 @@ O web é estático: pode ir para Cloudflare Pages, Vercel ou qualquer CDN. O app
 
 ## Próximos passos técnicos
 
-1. Login do jogador: hoje o app pede o Online ID. Depois, conta própria (e-mail ou Google) e assinatura (Stripe ou Mercado Pago).
-2. Banco (Postgres) para favoritos, descrição, roteiros curados e cache compartilhado.
-3. Atualização automática do app de PC (`electron-updater`) e assinatura do `.exe`.
-4. Transcrição de voz no servidor.
+1. E-mails: confirmação de cadastro e "esqueci minha senha".
+2. Assinatura Pro (Stripe ou Mercado Pago) e limites do plano Grátis.
+3. Favoritos, descrição do perfil, roteiros curados e cache compartilhado no banco.
+4. Atualização automática do app de PC (`electron-updater`) e assinatura do `.exe`.
+5. Transcrição de voz no servidor.

@@ -4,7 +4,8 @@ import "./globals.css";
 
 import type { Metadata, Viewport } from "next";
 
-import { Navegacao } from "@/components/Navegacao";
+import { Guarda } from "@/components/Guarda";
+import { SessaoProvider } from "@/lib/sessao";
 
 export const metadata: Metadata = {
   title: "Rota Platina",
@@ -17,10 +18,9 @@ export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="pt-BR">
       <body>
-        <div className="casca">
-          <Navegacao />
-          <main className="conteudo">{children}</main>
-        </div>
+        <SessaoProvider>
+          <Guarda>{children}</Guarda>
+        </SessaoProvider>
       </body>
     </html>
   );

@@ -16,7 +16,7 @@ export function Roteiro({ resumo, etapas }: { resumo: ResumoRoteiro; etapas: Eta
     <section className="roteiro" aria-labelledby="titulo-roteiro">
       <header className="roteiro__topo">
         <h2 id="titulo-roteiro">Roteiro da platina</h2>
-        <p>Guia completo em {etapas.length} etapas. Cada etapa diz o que fazer e quais troféus vêm junto.</p>
+        <p>{etapas.length} etapas. Cada uma diz o que fazer e quais troféus vêm junto.</p>
       </header>
 
       <dl className="roteiro__resumo">

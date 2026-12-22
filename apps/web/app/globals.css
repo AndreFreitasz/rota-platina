@@ -16,6 +16,8 @@
   --prata: #bfc5ce;
   --bronze: #c9835a;
   --perdivel: #ff9f0a;
+  --erro: #ff8a80;
+  --erro-fundo: #2a1414;
   --perdivel-fundo: #1e1508;
   --perdivel-borda: #4a3410;
   --gradiente-platina: linear-gradient(110deg, #f2f8ff 0%, #a9d0ff 28%, #5e9bff 52%, #cfe5ff 76%, #8fbfff 100%);
@@ -201,6 +203,95 @@ button { font: inherit; color: inherit; }
 .celebracao__numeros span { font-size: 12px; color: var(--texto-2); }
 .celebracao__conquista { display: flex; flex-direction: column; padding: 14px 18px; border-radius: 20px; background: rgba(232, 184, 74, 0.08); border: 1px solid #5a4615; }
 .celebracao__conquista small { color: var(--ouro); font-weight: 600; }
+
+/* ---------- Abertura (enquanto a sessão carrega) ---------- */
+.abertura { min-height: 100vh; display: grid; place-items: center; }
+
+/* ---------- Entrar, Criar conta e Conectar PSN ---------- */
+.acesso-casca { min-height: 100vh; }
+.acesso { min-height: 100vh; display: flex; flex-direction: column; }
+.acesso__arte { position: relative; padding: 20px 20px 0; display: flex; flex-direction: column; gap: 8px; }
+.acesso__arte .logo { font-size: 16px; }
+.acesso__frase { display: none; }
+.arte-rota { position: relative; width: 100%; }
+.arte-rota > svg { position: absolute; inset: 0; overflow: visible; }
+.arte-rota--alta { display: none; }
+.arte-rota__parada { position: absolute; translate: -50% -50%; display: grid; place-items: center; }
+.arte-rota__parada > span { display: grid; place-items: center; }
+.arte-rota__parada .emblema { opacity: 0.22; filter: grayscale(1); }
+.arte-rota__parada--acesa .emblema { opacity: 1; filter: none; }
+.arte-rota__parada--proxima::before {
+  content: ""; position: absolute; inset: -8px; border-radius: 50%;
+  border: 1px dashed var(--platina-borda);
+}
+.acesso__painel { flex: 1; width: 100%; max-width: 420px; margin: 0 auto; padding: 12px 20px 40px; display: flex; flex-direction: column; gap: 10px; }
+.acesso__painel h1 { font-size: clamp(28px, 7vw, 36px); font-weight: 700; line-height: 1.1; }
+.acesso__sub { color: var(--texto-2); max-width: 36ch; margin-bottom: 14px; }
+.acesso__troca { color: var(--texto-2); font-size: 14px; margin-top: 8px; }
+.acesso__troca a, .link-botao { color: var(--platina); font-weight: 600; text-decoration: none; }
+.link-botao { background: none; border: 0; padding: 0; cursor: pointer; }
+.acesso__demo { margin-top: auto; padding-top: 24px; color: var(--texto-2); font-size: 12px; }
+
+@media (min-width: 960px) {
+  .acesso { flex-direction: row; }
+  .acesso__arte {
+    flex: 1.15; padding: 40px 48px; justify-content: space-between;
+    background: radial-gradient(70% 55% at 78% 22%, #10213a 0%, transparent 70%), var(--fundo);
+    border-right: 1px solid var(--linha-suave);
+  }
+  .arte-rota--alta { display: block; width: min(100%, 460px); margin: 0 auto; }
+  .arte-rota--baixa { display: none; }
+  .acesso__frase { display: block; font-family: var(--fonte-titulo); font-size: clamp(28px, 2.6vw, 40px); font-weight: 600; letter-spacing: -0.02em; color: var(--texto-3); max-width: 14ch; line-height: 1.1; }
+  .acesso__painel { flex: 1; max-width: 460px; justify-content: center; padding: 48px 56px; margin: 0; }
+  .acesso__demo { margin-top: 24px; }
+}
+
+/* ---------- Formulários ---------- */
+.formulario { display: flex; flex-direction: column; gap: 16px; }
+.formulario .botao { width: 100%; margin-top: 4px; }
+.campo { display: flex; flex-direction: column; gap: 6px; }
+.campo label { font-size: 13px; font-weight: 600; color: var(--texto-3); }
+.campo__caixa { position: relative; display: flex; }
+.campo input {
+  width: 100%; min-height: 50px; padding: 0 16px; border-radius: 14px;
+  background: var(--elevado); border: 1px solid var(--linha); color: var(--texto); font: inherit; font-size: 16px;
+  transition: border-color 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.campo input::placeholder { color: #5b6170; }
+.campo input:hover { border-color: #343947; }
+.campo input:focus { outline: none; border-color: var(--platina); box-shadow: 0 0 0 3px rgba(142, 194, 255, 0.18); }
+.campo input[type="password"], .campo__caixa:has(.campo__ver) input { padding-right: 88px; }
+.campo__ver {
+  position: absolute; right: 6px; top: 50%; translate: 0 -50%; min-height: 38px; padding: 0 12px;
+  border: 0; border-radius: 10px; background: transparent; color: var(--texto-2); font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.campo__ver:hover { color: var(--texto); background: var(--superficie); }
+.campo__dica { font-size: 13px; color: var(--texto-2); }
+.campo__erro { font-size: 13px; color: var(--erro); }
+.campo--erro input { border-color: #6b2f2b; }
+.formulario__falha { padding: 12px 14px; border-radius: 14px; background: var(--erro-fundo); color: var(--erro); font-size: 14px; }
+.ajuda { border-radius: 14px; border: 1px solid var(--linha-suave); padding: 12px 14px; color: var(--texto-2); font-size: 14px; }
+.ajuda summary { cursor: pointer; color: var(--texto-3); font-weight: 600; }
+.ajuda p { margin-top: 8px; }
+.botao:disabled { opacity: 0.6; cursor: progress; }
+.botao--perigo { color: var(--erro); border-color: #4a2523; }
+
+/* ---------- Estados de carregamento e vazio ---------- */
+.cartao--carregando { min-height: 180px; background: linear-gradient(100deg, var(--superficie) 40%, var(--elevado) 50%, var(--superficie) 60%) 0 0 / 220% 100%; animation: carregando 1.4s linear infinite; }
+@keyframes carregando { to { background-position: -220% 0; } }
+.vazio h2 { font-size: 20px; }
+
+/* ---------- Conta (perfil) ---------- */
+.conta { display: flex; flex-direction: column; gap: 14px; }
+.conta__dados { margin: 0; display: grid; gap: 1px; border-radius: 18px; overflow: hidden; background: var(--linha-suave); border: 1px solid var(--linha); }
+.conta__dados > div { display: flex; justify-content: space-between; gap: 12px; padding: 14px 16px; background: var(--superficie); }
+.conta__dados dt { color: var(--texto-2); }
+.conta__dados dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.conta__dados .link { margin-left: 8px; font-weight: 600; }
+.conta__acoes { display: flex; flex-wrap: wrap; gap: 10px; }
+.conta__acoes .botao { flex: 1 1 180px; white-space: nowrap; }
+.conta__excluir { padding: 16px; border-radius: 18px; border: 1px solid #4a2523; background: #140c0c; }
+.conta__excluir p { color: var(--texto-3); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }

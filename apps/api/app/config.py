@@ -25,7 +25,14 @@ class Settings(BaseSettings):
     # Só ligue quando a API estiver atrás da Cloudflare: aí o IP real vem em CF-Connecting-IP.
     confiar_ip_cloudflare: bool = False
 
+    # Banco: SQLite no desenvolvimento; em produção, a URL do Postgres
+    # (ex.: postgresql+psycopg://usuario:senha@host/banco).
+    database_url: str = "sqlite:///./rota_platina.db"
+    sessao_dias: int = 30
+
     limite_padrao: str = "60/minute"
+    limite_entrar: str = "5/minute;30/hour"
+    limite_cadastro: str = "3/minute;20/hour"
     limite_ia: str = "10/minute"
     limite_roteiro: str = "5/minute"
 

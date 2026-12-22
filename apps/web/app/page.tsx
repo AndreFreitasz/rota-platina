@@ -4,32 +4,50 @@ import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
-import { buscarJogos } from "@/lib/api";
-import { jogosExemplo, passosExemplo } from "@/lib/exemplo";
+import { buscarJogos, ultimoPasso } from "@/lib/api";
 import { curva, duracao } from "@/lib/movimento";
+import { primeiroNome, useSessao } from "@/lib/sessao";
 import type { Jogo } from "@/lib/tipos";
+
+function saudacao(): string {
+  const hora = new Date().getHours();
+  if (hora < 5) return "Boa noite";
+  if (hora < 12) return "Bom dia";
+  if (hora < 18) return "Boa tarde";
+  return "Boa noite";
+}
 
 function trofeus(c: Jogo["total"]) {
   return c.bronze + c.prata + c.ouro + c.platina;
 }
 
 export default function Inicio() {
-  const [jogos, setJogos] = useState<Jogo[]>(jogosExemplo);
+  const { usuario } = useSessao();
+  const [jogos, setJogos] = useState<Jogo[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const reduzir = useReducedMotion();
 
   useEffect(() => {
-    buscarJogos("AndreTeste").then(setJogos).catch((e: Error) => setErro(e.message));
+    buscarJogos().then(setJogos).catch((e: Error) => setErro(e.message));
   }, []);
 
-  const [atual, ...outros] = jogos;
+  const [atual, ...outros] = jogos ?? [];
+  const passo = atual ? ultimoPasso(atual.id) : null;
+  const nome = primeiroNome(usuario);
   return (
     <div className="pagina">
       <header className="saudacao">
-        <p>Boa noite, André</p>
+        <p>{nome ? `${saudacao()}, ${nome}` : saudacao()}</p>
         <h1>Jogando agora</h1>
       </header>
       {erro && <p className="aviso" role="alert">{erro}</p>}
+      {!jogos && !erro && <div className="cartao cartao--carregando" aria-busy="true" aria-label="Carregando seus jogos" />}
+      {jogos && jogos.length === 0 && (
+        <div className="cartao vazio">
+          <h2>Nenhum jogo com troféus ainda</h2>
+          <p className="discreto">Jogue algo no PS4 ou PS5 e volte aqui. A lista vem direto da sua conta PSN ({usuario?.psn_online_id}).</p>
+        </div>
+      )}
 
       {atual && (
         <Link href={`/jogo/?id=${atual.id}`} className="cartao jogo-atual">
@@ -53,12 +71,13 @@ export default function Inicio() {
           </span>
           <div>
             <small className="rotulo">Próximo passo</small>
-            <p>{passosExemplo[0].titulo}</p>
+            <p>{passo ?? "Abra o guia para ver seu próximo passo."}</p>
           </div>
           <span className="botao botao--claro">Continuar guia</span>
         </Link>
       )}
 
+      {outros.length > 0 && (
       <section aria-labelledby="trocar">
         <h2 id="trocar" className="secao">Trocar de jogo</h2>
         <ul className="lista">
@@ -79,6 +98,7 @@ export default function Inicio() {
           ))}
         </ul>
       </section>
+      )}
     </div>
   );
 }

@@ -1,22 +1,32 @@
-from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from contextlib import asynccontextmanager
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.util import get_remote_address
+from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
+from app.db import SessaoDB, UsuarioDB, banco, criar_tabelas
 from app.schemas import (
     Jogo,
     JogoId,
-    OnlineId,
+    PedidoCadastro,
+    PedidoConectarPSN,
+    PedidoEntrar,
+    PedidoExcluirConta,
     PedidoProximoPasso,
     PedidoRoteiro,
     Plataforma,
     ProximoPasso,
     Roteiro,
+    SessaoCriada,
     Trofeu,
+    Usuario,
 )
+from app.services import contas
 from app.services.especialista import Especialista
 from app.services.psn import JogadorNaoEncontrado, PSNIndisponivel, ProvedorPSN, criar_provedor
 
@@ -32,16 +42,27 @@ def ip_do_cliente(request: Request) -> str:
     return get_remote_address(request)
 
 
+@asynccontextmanager
+async def ciclo_de_vida(_: FastAPI):
+    criar_tabelas()
+    yield
+
+
 limiter = Limiter(key_func=ip_do_cliente, default_limits=[settings.limite_padrao])
 
-app = FastAPI(title="Rota Platina API", version="0.1.0", docs_url="/docs" if settings.modo_demo_psn else None)
+app = FastAPI(
+    title="Rota Platina API",
+    version="0.2.0",
+    docs_url="/docs" if settings.modo_demo_psn else None,
+    lifespan=ciclo_de_vida,
+)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origins,
-    allow_methods=["GET", "POST"],
-    allow_headers=["Content-Type"],
+    allow_methods=["GET", "POST", "PUT", "DELETE"],
+    allow_headers=["Content-Type", "Authorization"],
 )
 
 _provedor = criar_provedor(
@@ -61,18 +82,60 @@ def especialista() -> Especialista:
     return _especialista
 
 
+# ---------- Sessão ----------
+
+NAO_AUTENTICADO = HTTPException(
+    status.HTTP_401_UNAUTHORIZED, "Entre na sua conta para continuar.", headers={"WWW-Authenticate": "Bearer"}
+)
+
+
+def sessao_atual(
+    authorization: str | None = Header(default=None), db: Session = Depends(banco)
+) -> tuple[UsuarioDB, SessaoDB]:
+    if not authorization or not authorization.startswith("Bearer "):
+        raise NAO_AUTENTICADO
+    token = authorization.removeprefix("Bearer ").strip()
+    if not token or len(token) > 100:
+        raise NAO_AUTENTICADO
+    achado = contas.usuario_do_token(db, token)
+    if achado is None:
+        raise NAO_AUTENTICADO
+    return achado
+
+
+def usuario_atual(sessao: tuple[UsuarioDB, SessaoDB] = Depends(sessao_atual)) -> UsuarioDB:
+    return sessao[0]
+
+
+def psn_da_conta(usuario: UsuarioDB = Depends(usuario_atual)) -> str:
+    if not usuario.psn_online_id:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Conecte sua ID da PSN para ver os guias.")
+    return usuario.psn_online_id
+
+
+def _usuario(u: UsuarioDB) -> Usuario:
+    return Usuario(id=u.id, nome=u.nome, email=u.email, psn_online_id=u.psn_online_id, plano=u.plano)
+
+
+# ---------- Respostas comuns ----------
+
+
 @app.middleware("http")
 async def cabecalhos_de_seguranca(request: Request, call_next):
     resposta: Response = await call_next(request)
     resposta.headers["X-Content-Type-Options"] = "nosniff"
     resposta.headers["Referrer-Policy"] = "no-referrer"
     resposta.headers["X-Frame-Options"] = "DENY"
+    resposta.headers["Cache-Control"] = "no-store"
     return resposta
 
 
 @app.exception_handler(JogadorNaoEncontrado)
 async def _nao_encontrado(_: Request, __: JogadorNaoEncontrado):
-    return JSONResponse(status_code=404, content={"detail": "Jogador não encontrado ou com troféus privados."})
+    return JSONResponse(
+        status_code=404,
+        content={"detail": "Não achamos essa ID, ou os troféus dela estão privados."},
+    )
 
 
 @app.exception_handler(PSNIndisponivel)
@@ -86,17 +149,81 @@ async def health(cfg: Settings = Depends(get_settings)) -> dict:
     return {"status": "ok", "demo_psn": cfg.modo_demo_psn, "demo_ia": cfg.modo_demo_ia}
 
 
-@app.get("/jogadores/{online_id}/jogos", response_model=list[Jogo])
-async def listar_jogos(request: Request, online_id: OnlineId, psn: ProvedorPSN = Depends(provedor)):
+# ---------- Conta ----------
+
+
+@app.post("/auth/cadastro", response_model=SessaoCriada, status_code=status.HTTP_201_CREATED)
+@limiter.limit(settings.limite_cadastro)
+def cadastro(request: Request, pedido: PedidoCadastro, db: Session = Depends(banco)):
+    try:
+        usuario = contas.cadastrar(db, pedido.nome, pedido.email, pedido.senha)
+    except contas.EmailEmUso:
+        raise HTTPException(status.HTTP_409_CONFLICT, "Já existe uma conta com esse e-mail.") from None
+    token, expira_em = contas.abrir_sessao(db, usuario, settings.sessao_dias)
+    return SessaoCriada(token=token, expira_em=expira_em, usuario=_usuario(usuario))
+
+
+@app.post("/auth/entrar", response_model=SessaoCriada)
+@limiter.limit(settings.limite_entrar)
+def entrar(request: Request, pedido: PedidoEntrar, db: Session = Depends(banco)):
+    try:
+        usuario = contas.autenticar(db, pedido.email, pedido.senha)
+    except contas.CredenciaisInvalidas:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "E-mail ou senha incorretos.") from None
+    token, expira_em = contas.abrir_sessao(db, usuario, settings.sessao_dias)
+    return SessaoCriada(token=token, expira_em=expira_em, usuario=_usuario(usuario))
+
+
+@app.post("/auth/sair", status_code=status.HTTP_204_NO_CONTENT)
+def sair(sessao: tuple[UsuarioDB, SessaoDB] = Depends(sessao_atual), db: Session = Depends(banco)):
+    contas.encerrar_sessao(db, sessao[1])
+
+
+@app.get("/eu", response_model=Usuario)
+def eu(usuario: UsuarioDB = Depends(usuario_atual)):
+    return _usuario(usuario)
+
+
+@app.put("/eu/psn", response_model=Usuario)
+async def conectar_psn(
+    pedido: PedidoConectarPSN,
+    usuario: UsuarioDB = Depends(usuario_atual),
+    db: Session = Depends(banco),
+    psn: ProvedorPSN = Depends(provedor),
+):
+    # Confere na PSN antes de salvar: a ID precisa existir e ter os troféus visíveis.
+    await psn.jogos(pedido.online_id)
+    usuario.psn_online_id = pedido.online_id
+    db.commit()
+    return _usuario(usuario)
+
+
+@app.delete("/eu", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit(settings.limite_entrar)
+def excluir_conta(
+    request: Request,
+    pedido: PedidoExcluirConta,
+    usuario: UsuarioDB = Depends(usuario_atual),
+    db: Session = Depends(banco),
+):
+    if not contas.confere_senha(usuario, pedido.senha):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Senha incorreta.")
+    contas.excluir_conta(db, usuario)
+
+
+# ---------- Troféus e guias (sempre da conta logada) ----------
+
+
+@app.get("/eu/jogos", response_model=list[Jogo])
+async def meus_jogos(online_id: str = Depends(psn_da_conta), psn: ProvedorPSN = Depends(provedor)):
     return await psn.jogos(online_id)
 
 
-@app.get("/jogadores/{online_id}/jogos/{jogo_id}/trofeus", response_model=list[Trofeu])
-async def listar_trofeus(
-    request: Request,
-    online_id: OnlineId,
+@app.get("/eu/jogos/{jogo_id}/trofeus", response_model=list[Trofeu])
+async def meus_trofeus(
     jogo_id: JogoId,
     plataforma: Plataforma = "PS5",
+    online_id: str = Depends(psn_da_conta),
     psn: ProvedorPSN = Depends(provedor),
 ):
     return await psn.trofeus(online_id, jogo_id, plataforma)
@@ -106,7 +233,7 @@ async def _jogo_e_trofeus(psn: ProvedorPSN, online_id: str, jogo_id: str, plataf
     jogos = await psn.jogos(online_id)
     jogo = next((j for j in jogos if j.id == jogo_id), None)
     if jogo is None:
-        raise HTTPException(404, "Esse jogo não está na lista de troféus do jogador.")
+        raise HTTPException(404, "Esse jogo não está na sua lista de troféus.")
     return jogo, await psn.trofeus(online_id, jogo_id, plataforma)
 
 
@@ -115,10 +242,11 @@ async def _jogo_e_trofeus(psn: ProvedorPSN, online_id: str, jogo_id: str, plataf
 async def proximo_passo(
     request: Request,
     pedido: PedidoProximoPasso,
+    online_id: str = Depends(psn_da_conta),
     psn: ProvedorPSN = Depends(provedor),
     ia: Especialista = Depends(especialista),
 ):
-    jogo, trofeus = await _jogo_e_trofeus(psn, pedido.online_id, pedido.jogo_id, pedido.plataforma)
+    jogo, trofeus = await _jogo_e_trofeus(psn, online_id, pedido.jogo_id, pedido.plataforma)
     return await ia.proximo_passo(jogo, trofeus, pedido.capitulo, pedido.pergunta)
 
 
@@ -127,8 +255,9 @@ async def proximo_passo(
 async def roteiro(
     request: Request,
     pedido: PedidoRoteiro,
+    online_id: str = Depends(psn_da_conta),
     psn: ProvedorPSN = Depends(provedor),
     ia: Especialista = Depends(especialista),
 ):
-    jogo, trofeus = await _jogo_e_trofeus(psn, pedido.online_id, pedido.jogo_id, pedido.plataforma)
+    jogo, trofeus = await _jogo_e_trofeus(psn, online_id, pedido.jogo_id, pedido.plataforma)
     return await ia.roteiro(jogo, trofeus)

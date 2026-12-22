@@ -8,17 +8,37 @@ import { Suspense, useEffect, useState } from "react";
 import { AnelProgresso } from "@/components/AnelProgresso";
 import { Especialista } from "@/components/Especialista";
 import { Roteiro } from "@/components/Roteiro";
-import { buscarProximoPasso } from "@/lib/api";
-import { jogosExemplo, resumoExemplo, roteiroExemplo } from "@/lib/exemplo";
+import { buscarJogos, buscarProximoPasso, buscarRoteiro, usandoExemplo } from "@/lib/api";
 import { curva, duracao, mola } from "@/lib/movimento";
 import { useVoz } from "@/lib/useVoz";
-import type { ProximoPasso } from "@/lib/tipos";
+import type { EtapaRoteiro, Jogo, ProximoPasso, ResumoRoteiro } from "@/lib/tipos";
 
 type Aba = "agora" | "roteiro";
 
 function Guia() {
   const params = useSearchParams();
-  const jogo = jogosExemplo.find((j) => j.id === params.get("id")) ?? jogosExemplo[0];
+  const [jogos, setJogos] = useState<Jogo[] | null>(null);
+  const [erroJogos, setErroJogos] = useState<string | null>(null);
+
+  useEffect(() => {
+    buscarJogos().then(setJogos).catch((e: Error) => setErroJogos(e.message));
+  }, []);
+
+  if (erroJogos) return <p className="aviso" role="alert">{erroJogos}</p>;
+  if (!jogos) return <div className="cartao cartao--carregando" aria-busy="true" aria-label="Carregando o guia" />;
+  const jogo = jogos.find((j) => j.id === params.get("id")) ?? jogos[0];
+  if (!jogo) {
+    return (
+      <div className="cartao vazio">
+        <h2>Nenhum jogo para guiar ainda</h2>
+        <p className="discreto">Assim que você ganhar troféus num jogo, o guia dele aparece aqui.</p>
+      </div>
+    );
+  }
+  return <GuiaDoJogo key={jogo.id} jogo={jogo} />;
+}
+
+function GuiaDoJogo({ jogo }: { jogo: Jogo }) {
   const [aba, setAba] = useState<Aba>("agora");
   const [indice, setIndice] = useState(0);
   const [capitulo, setCapitulo] = useState<string | undefined>();
@@ -27,15 +47,24 @@ function Guia() {
   const reduzir = useReducedMotion();
   const voz = useVoz();
 
+  const [roteiro, setRoteiro] = useState<{ resumo: ResumoRoteiro; etapas: EtapaRoteiro[] } | null>(null);
+  const [erroRoteiro, setErroRoteiro] = useState<string | null>(null);
+
   useEffect(() => {
-    buscarProximoPasso({ onlineId: "AndreTeste", jogoId: jogo.id, capitulo, indiceExemplo: indice })
+    buscarProximoPasso({ jogoId: jogo.id, capitulo, indiceExemplo: indice })
       .then(setPasso)
       .catch((e: Error) => setResposta(e.message));
   }, [jogo.id, capitulo, indice]);
 
+  // O roteiro custa uma chamada à IA: só é pedido quando a aba abre pela primeira vez.
+  useEffect(() => {
+    if (aba !== "roteiro" || roteiro || erroRoteiro) return;
+    buscarRoteiro(jogo.id).then(setRoteiro).catch((e: Error) => setErroRoteiro(e.message));
+  }, [aba, jogo.id, roteiro, erroRoteiro]);
+
   async function perguntar(texto: string, porVoz: boolean) {
     try {
-      const r = await buscarProximoPasso({ onlineId: "AndreTeste", jogoId: jogo.id, capitulo, pergunta: texto });
+      const r = await buscarProximoPasso({ jogoId: jogo.id, capitulo, pergunta: texto });
       const fala = `${r.titulo}. ${r.detalhe}`;
       setResposta(fala);
       if (porVoz) voz.falar(fala);
@@ -54,7 +83,7 @@ function Guia() {
         <div>
           <span className={jogo.guia_completo ? "selo selo--platina" : "selo"}>{jogo.guia_completo ? "Guia completo" : "Guia geral da IA"}</span>
           <h1>{jogo.nome}</h1>
-          <p className="discreto">Capítulo 5 de 8 · faltam uns 9 h</p>
+          <p className="discreto">{usandoExemplo ? "Capítulo 5 de 8 · faltam uns 9 h" : `${feitos} de ${total} troféus${jogo.plataforma ? ` · ${jogo.plataforma}` : ""}`}</p>
         </div>
       </div>
 
@@ -119,7 +148,13 @@ function Guia() {
               <Link href="/platina/" className="discreto link">Ver a prévia da celebração da platina</Link>
             </div>
           ) : (
-            <Roteiro resumo={resumoExemplo} etapas={roteiroExemplo} />
+            roteiro ? (
+              <Roteiro resumo={roteiro.resumo} etapas={roteiro.etapas} />
+            ) : erroRoteiro ? (
+              <p className="aviso" role="alert">{erroRoteiro}</p>
+            ) : (
+              <div className="cartao cartao--carregando" aria-busy="true" aria-label="Montando o roteiro" />
+            )
           )}
         </motion.div>
       </AnimatePresence>
