@@ -18,7 +18,14 @@ export type NomeIcone =
   | "pessoas"
   | "medidor"
   | "seta"
-  | "busca";
+  | "busca"
+  | "trofeu"
+  | "controle"
+  | "cadeado"
+  | "lapis"
+  | "ampulheta"
+  | "estrela"
+  | "imagem";
 
 const desenhos: Record<NomeIcone, React.ReactNode> = {
   relogio: (
@@ -134,6 +141,49 @@ const desenhos: Record<NomeIcone, React.ReactNode> = {
     <>
       <circle cx="11" cy="11" r="6.5" />
       <path d="m16 16 4 4" />
+    </>
+  ),
+  trofeu: (
+    <>
+      <path d="M7.5 4.5h9v5a4.5 4.5 0 0 1-9 0v-5Z" />
+      <path d="M7.5 6.5H4.8a3 3 0 0 0 3.4 4.3" />
+      <path d="M16.5 6.5h2.7a3 3 0 0 1-3.4 4.3" />
+      <path d="M12 14v3.5" />
+      <path d="M8.5 20h7l-.8-2.5H9.3L8.5 20Z" />
+    </>
+  ),
+  controle: (
+    <>
+      <path d="M7.2 7.5h9.6a4 4 0 0 1 3.9 3.2l.8 4.3a2.6 2.6 0 0 1-4.5 2.2L15.3 15.5H8.7L7 17.2a2.6 2.6 0 0 1-4.5-2.2l.8-4.3a4 4 0 0 1 3.9-3.2Z" />
+      <path d="M8 10.3v3M6.5 11.8h3" />
+      <path d="M15.8 10.6h.01M17.4 12.4h.01" />
+    </>
+  ),
+  cadeado: (
+    <>
+      <rect x="5.5" y="10.5" width="13" height="9.5" rx="2" />
+      <path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5" />
+    </>
+  ),
+  lapis: (
+    <>
+      <path d="M4.5 19.5 5.3 15.6 15.6 5.3a2 2 0 0 1 2.8 0l.3.3a2 2 0 0 1 0 2.8L8.4 18.7l-3.9.8Z" />
+      <path d="m13.8 7.1 3.1 3.1" />
+    </>
+  ),
+  ampulheta: (
+    <>
+      <path d="M6.5 3.5h11M6.5 20.5h11" />
+      <path d="M8 3.5v2.8a4 4 0 0 0 1.6 3.2L12 11.5l2.4-2A4 4 0 0 0 16 6.3V3.5" />
+      <path d="M8 20.5v-2.8a4 4 0 0 1 1.6-3.2l2.4-2 2.4 2a4 4 0 0 1 1.6 3.2v2.8" />
+    </>
+  ),
+  estrela: <path d="M12 3.5 14 10l6.5 2-6.5 2-2 6.5-2-6.5-6.5-2 6.5-2 2-6.5Z" />,
+  imagem: (
+    <>
+      <rect x="3.5" y="5" width="17" height="14" rx="2.5" />
+      <circle cx="9" cy="10" r="1.6" />
+      <path d="m4.5 17.5 5-4.5 3.5 3 2.5-2 4 3.5" />
     </>
   ),
 };

@@ -287,7 +287,7 @@ const temasExemplo: Record<string, Pick<MetaJogo, "tema" | "cor_base" | "cor_des
 
 function metaExemplo(jogo: Jogo): MetaJogo {
   const tema = temasExemplo[jogo.id] ?? { tema: jogo.tema ?? "padrao", cor_base: jogo.cor_base ?? "#141824", cor_destaque: jogo.cor_destaque ?? "#8ec2ff" };
-  return { nome: jogo.nome, jogo_id: jogo.id, titulo_id: jogo.titulo_id, generos: ["Aventura"], ...tema };
+  return { nome: jogo.nome, jogo_id: jogo.id, titulo_id: jogo.titulo_id, capa: jogo.capa, fundo: jogo.fundo, generos: ["Aventura"], ...tema };
 }
 
 export async function buscarMeta(jogoId: string): Promise<MetaJogo> {

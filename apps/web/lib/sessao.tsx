@@ -11,7 +11,7 @@ interface Sessao {
   entrar: (dados: { email: string; senha: string }) => Promise<Usuario>;
   cadastrar: (dados: { nome: string; email: string; senha: string }) => Promise<Usuario>;
   conectarPsn: (onlineId: string) => Promise<Usuario>;
-  salvarPerfil: (dados: { avatar_url?: string | null; fundo_url?: string | null; bio?: string | null }) => Promise<Usuario>;
+  salvarPerfil: (dados: Parameters<typeof api.salvarPerfil>[0]) => Promise<Usuario>;
   sair: () => Promise<void>;
   excluirConta: (senha: string) => Promise<void>;
 }

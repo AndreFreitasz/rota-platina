@@ -19,6 +19,10 @@ Rápido para responder, devagar para celebrar. O movimento conta a rota: do bron
 | `duracao.palco` | 2,6 s | Arte aproximando na celebração |
 | `duracao.faisca` | 2,4 s | Uma faísca subindo |
 | `curva.travessia` | `[0, 0, 1, 1]` | Velocidade constante: reflexos que atravessam |
+| `duracao.espera` | 2,8 s | Uma passada da faixa de espera da IA |
+| `sequenciaHeroi` | capa 0,54 s, anel +0,12 s | Topo do guia: capa e anel sobem depois da arte |
+| `sequenciaMoldura` | (ver `lib/movimento.ts`) | Moldura nova assenta com `molaPlatina`, brilho passa uma vez (Platina, Diamante, Lenda) |
+| `sequenciaConquista` | (ver `lib/movimento.ts`) | Medalhas desbloqueadas entram com mola e brilham uma vez; bloqueadas paradas |
 | `curva.saida` | `[0.2, 0.8, 0.2, 1]` | Padrão de tudo |
 | `curva.enfase` | `[0.2, 1.2, 0.3, 1]` | Passo leve além do alvo, só em celebração |
 | `mola` | rigidez 420, amortecimento 36 | Indicador de aba, elementos que seguem o dedo |

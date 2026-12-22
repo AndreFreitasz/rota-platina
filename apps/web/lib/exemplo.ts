@@ -173,23 +173,7 @@ export const roteiroExemplo: EtapaRoteiro[] = [
   },
 ];
 
+// Bio de exemplo do perfil no modo demonstração (os números vêm dos jogos de exemplo).
 export const perfilExemplo = {
-  nome: "André Freitas",
-  onlineId: "[seu ID]",
   bio: "Caçador de platinas. Prefiro RPG e terror, e nunca deixo perdível para trás.",
-  platinas: 3,
-  jogos: 5,
-  horas: 1240,
-  estante: [] as { nome: string; data: string; nova?: boolean; cor: string }[],
-  conquistas: [
-    { titulo: "Primeira platina", detalhe: "Desbloqueada em jul. 2026", feito: true },
-    { titulo: "10 platinas", detalhe: "3 de 10", feito: false, progresso: 0.3 },
-  ],
-  horasPorJogo: [
-    { nome: "Lâmina do Norte II", horas: 61, platinado: true },
-    { nome: "Lâmina do Norte", horas: 52, platinado: false },
-    { nome: "Cidade Submersa", horas: 41, platinado: true },
-    { nome: "Maré Alta", horas: 34, platinado: true },
-    { nome: "Órbita 7", horas: 12, platinado: false },
-  ],
 };

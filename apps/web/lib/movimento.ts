@@ -8,6 +8,7 @@ export const duracao = {
   palco: 2.6, // arte do jogo aproximando na celebração
   faisca: 2.4, // uma faísca subindo na celebração
   espera: 2.8, // uma passada da faixa de espera da pesquisa (espelho de --duracao-espera no CSS)
+  esperaArte: 0.8, // quanto a tela espera a arte do jogo carregar antes de seguir sem ela
 } as const;
 
 export const curva = {
@@ -19,8 +20,28 @@ export const curva = {
 export const mola = { type: "spring", stiffness: 420, damping: 36 } as const;
 export const molaPlatina = { type: "spring", stiffness: 260, damping: 16 } as const;
 
-// Atraso entre itens de uma lista que entra em sequência.
+// Atraso entre itens de uma lista que entra em sequência (espelho de --escalonamento no CSS).
 export const escalonamento = 0.06;
+
+// Topo do guia: a arte assenta e só então a capa e o anel sobem, um de cada vez (s).
+// Sem arte na tela (falhou ou demorou mais que duracao.esperaArte), a capa sobe logo.
+// Topo do guia: a capa sobe quando a arte já parece assentada (60% de duracao.arte), sem pausa morta.
+export const sequenciaHeroi = {
+  capa: duracao.arte * 0.6,
+  anel: duracao.arte * 0.6 + escalonamento * 2,
+} as const;
+
+// Moldura do perfil (Platina, Diamante e Lenda): quando o brilho passa (s).
+// Ao abrir a página, depois que o topo assenta; ao trocar, logo depois do pico da molaPlatina.
+export const sequenciaMoldura = {
+  brilhoAoAbrir: 0.6,
+  brilhoAoTrocar: 0.2,
+} as const;
+
+// Conquistas do perfil: o reflexo passa na medalha depois do pico da mola (espelho de --atraso-reflexo-medalha).
+export const sequenciaConquista = {
+  reflexo: 0.5,
+} as const;
 
 // Celebração: atraso entre números e entre faíscas (nunca mais de 3 por segundo).
 export const escalonamentoCelebracao = 0.08;

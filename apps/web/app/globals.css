@@ -42,6 +42,8 @@
   --curva-travessia: cubic-bezier(0, 0, 1, 1); /* velocidade constante: brilhos que atravessam */
   /* Uma passada da faixa de espera da pesquisa (20 s a 3 min). Valor novo: espelhar em lib/movimento.ts como duracao.espera. */
   --duracao-espera: 2.8s;
+  --escalonamento: 0.06s; /* espelho de escalonamento */
+  --atraso-reflexo-medalha: 0.5s; /* espelho de sequenciaConquista.reflexo: depois do pico da mola */
 }
 
 * { box-sizing: border-box; }
@@ -117,9 +119,6 @@ button { font: inherit; color: inherit; }
 .lista__item > span { display: flex; flex-direction: column; }
 
 /* Guia */
-.guia { max-width: 760px; }
-.guia__topo { display: flex; align-items: center; gap: 20px; flex-wrap: wrap; }
-.guia__topo h1 { font-size: clamp(26px, 4vw, 40px); font-weight: 700; margin: 6px 0 4px; }
 .anel { position: relative; flex: none; }
 .anel__texto { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .anel__texto strong { font-family: var(--fonte-titulo); font-size: 32px; line-height: 1; letter-spacing: -0.03em; }
@@ -141,7 +140,8 @@ button { font: inherit; color: inherit; }
 @media (min-width: 1200px) {
   .guia { max-width: 1100px; }
   .guia__agora { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: start; gap: 20px; }
-  .guia__passo { position: sticky; top: 32px; }
+  /* Abaixo das abas, que também grudam no topo. */
+  .guia__passo { position: sticky; top: 84px; }
 }
 
 /* ---------- Guia: acento do jogo e cor de cada nível ---------- */
@@ -440,30 +440,7 @@ button { font: inherit; color: inherit; }
   .referencias .video__play .icone { padding: 5px; }
 }
 
-/* Perfil */
-.perfil__topo { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
-.perfil__topo h1 { font-size: clamp(26px, 4vw, 44px); font-weight: 700; }
-.avatar { position: relative; flex: none; width: 88px; height: 88px; border-radius: 50%; background: conic-gradient(#f2f8ff, #5e9bff, #cfe5ff, #8fbfff, #f2f8ff); animation: girar 8s linear infinite; }
-.avatar span { position: absolute; inset: 3px; border-radius: 50%; background: var(--elevado); display: flex; align-items: center; justify-content: center; font-family: var(--fonte-titulo); font-size: 28px; font-weight: 600; animation: girar 8s linear infinite reverse; }
 @keyframes girar { to { transform: rotate(360deg); } }
-.numeros { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; }
-.numeros div { padding: 14px; border-radius: 20px; background: var(--superficie); border: 1px solid var(--linha); display: flex; flex-direction: column-reverse; }
-.numeros dt { font-size: 12px; color: var(--texto-2); }
-.numeros dd { margin: 0; font-family: var(--fonte-titulo); font-size: 30px; font-weight: 700; line-height: 1.1; }
-.numeros__platina { background: linear-gradient(150deg, var(--platina-fundo), #0f1420) !important; border-color: var(--platina-borda) !important; }
-.numeros__platina dd { color: var(--platina); }
-.estante { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 45%), 1fr)); gap: 10px; }
-.estante__item { display: flex; flex-direction: column; gap: 2px; padding-bottom: 10px; border-radius: 18px; background: var(--superficie); overflow: hidden; font-size: 13px; }
-.estante__item strong, .estante__item span { padding: 0 12px; }
-.estante__item--nova { box-shadow: 0 0 0 1px var(--platina-borda), 0 10px 40px rgba(94, 155, 255, 0.18); }
-.estante__capa { height: 96px; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; }
-.conquistas { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr)); gap: 10px; }
-.conquista { display: flex; flex-direction: column; gap: 6px; padding: 16px; border-radius: 20px; background: var(--superficie); border: 1px solid var(--linha); }
-.conquista span:not(.barra):not(.barra__preenchida) { font-size: 13px; color: var(--texto-2); }
-.conquista--feita { background: rgba(232, 184, 74, 0.07); border-color: #5a4615; }
-.horas { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.horas li { display: grid; grid-template-columns: minmax(120px, 180px) 1fr 48px; align-items: center; gap: 12px; font-size: 14px; }
-.horas .barra { height: 6px; }
 
 /* Celebração da platina */
 .celebracao { position: relative; min-height: calc(100vh - 160px); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; text-align: center; overflow: hidden; }
@@ -574,12 +551,11 @@ button { font: inherit; color: inherit; }
 .conta__excluir p { color: var(--texto-3); }
 
 /* ---------- Arte dos jogos (capas, fundos, ícones) ---------- */
-.capa img, .resultado__capa img, .cartao-platina__arte img, .opcao img, .avatar img {
+.capa img, .resultado__capa img, .cartao-platina__arte img, .opcao img, .avatar-moldura__foto img {
   display: block; width: 100%; height: 100%; object-fit: cover;
 }
 .capa--pequena { width: 48px; height: 48px; border-radius: 12px; }
 .capa--mini { width: 40px; height: 40px; border-radius: 10px; }
-.capa--grande { width: 112px; height: 112px; border-radius: 22px; box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5); }
 .tema-titulo {
   font-family: var(--tema-fonte, var(--fonte-titulo)); font-weight: var(--tema-peso, 700);
   letter-spacing: var(--tema-espaco, -0.02em); text-transform: var(--tema-caixa, none);
@@ -588,30 +564,23 @@ button { font: inherit; color: inherit; }
 .jogo-atual__topo h2 { overflow-wrap: anywhere; }
 .resultados > li { min-width: 0; }
 .resultado__texto strong { overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
-.horas li > span:first-child { min-width: 0; overflow-wrap: anywhere; }
 .secao__linha { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 .aviso--acao { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
 .lista__item .capa { margin-right: 2px; }
 .lista__item > span:not(.capa) { flex: 1; min-width: 0; }
 
-/* Cartão com a arte do jogo por trás (Jogando agora, topo do guia, capa do perfil) */
-.jogo-atual--arte, .guia__hero--arte, .perfil__capa { position: relative; overflow: hidden; isolation: isolate; }
-.jogo-atual__arte, .guia__arte, .perfil__arte { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
-.jogo-atual--arte::after, .guia__hero--arte::after, .perfil__capa--arte::after {
+/* Cartão com a arte do jogo por trás (Jogando agora) */
+.jogo-atual--arte { position: relative; overflow: hidden; isolation: isolate; }
+.jogo-atual__arte { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
+.jogo-atual--arte::after {
   content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none;
   background: linear-gradient(180deg, color-mix(in srgb, var(--tema-base, #07080b) 74%, transparent) 0%, color-mix(in srgb, var(--tema-base, #07080b) 90%, #07080b) 55%, var(--superficie) 100%);
 }
-.jogo-atual--arte .discreto, .guia__hero--arte .discreto, .perfil__capa--arte .discreto, .guia__hero--arte .anel__texto span { color: var(--texto-3); }
-.guia__hero--arte .anel svg circle:first-of-type { fill: rgba(7, 8, 11, 0.72); }
+.jogo-atual--arte .discreto { color: var(--texto-3); }
 .jogo-atual--arte { border-color: color-mix(in srgb, var(--tema-destaque) 30%, var(--linha)); }
 .jogo-atual .capa { width: 76px; height: 76px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); }
 .jogo-atual__topo h2 { font-size: 20px; margin-bottom: 6px; }
 
-/* Guia: topo com a arte do jogo */
-.guia__hero { border-radius: var(--raio); }
-.guia__hero--arte { padding: 72px 20px 20px; margin-inline: -4px; border: 1px solid color-mix(in srgb, var(--tema-destaque) 25%, var(--linha)); }
-.guia__hero--arte::after { background: linear-gradient(180deg, color-mix(in srgb, var(--tema-base) 25%, transparent) 0%, color-mix(in srgb, var(--tema-base) 80%, #07080b) 40%, color-mix(in srgb, var(--tema-base) 90%, #07080b) 62%, #0b0d12 100%); }
-.guia__topo h1.tema-titulo { font-size: calc(clamp(26px, 4vw, 40px) * var(--tema-escala, 1)); line-height: var(--tema-altura, 1.08); }
 .passo--pensando { justify-content: center; min-height: 160px; }
 
 /* Início: nível, quase lá e platina nova */
@@ -657,16 +626,7 @@ button { font: inherit; color: inherit; }
 .resultado__texto { display: flex; flex-direction: column; gap: 4px; }
 .resultado__texto strong { font-weight: 600; line-height: 1.25; }
 
-/* Perfil: capa, foto e editor */
-.perfil__capa { margin: -32px -20px 0; padding: 120px 20px 8px; }
-.perfil__capa:not(.perfil__capa--arte) { background: radial-gradient(80% 120% at 85% 0%, #10213a 0%, transparent 70%); }
-.perfil__capa--arte::after { background: linear-gradient(180deg, rgba(7, 8, 11, 0.15) 0%, rgba(7, 8, 11, 0.76) 40%, rgba(7, 8, 11, 0.86) 70%, var(--fundo) 100%); }
-.perfil__topo { align-items: flex-end; }
-.perfil__nome { flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.perfil__bio { color: var(--texto-3); max-width: 60ch; margin-top: 4px; }
-.perfil__editar { min-height: 42px; padding: 0 18px; background: rgba(17, 19, 25, 0.7); }
-.avatar--foto { animation: none; background: var(--gradiente-platina); }
-.avatar--foto span { overflow: hidden; }
+/* Perfil: editor */
 .editor { gap: 18px; }
 .editor__grupo { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .editor__grupo legend { font-size: 13px; font-weight: 600; color: var(--texto-3); margin-bottom: 8px; }
@@ -682,30 +642,6 @@ button { font: inherit; color: inherit; }
 .editor__bio { width: 100%; padding: 12px 16px; border-radius: 14px; background: var(--elevado); border: 1px solid var(--linha); color: var(--texto); font: inherit; font-size: 16px; resize: vertical; }
 .editor__bio:focus { outline: none; border-color: var(--platina); box-shadow: 0 0 0 3px rgba(142, 194, 255, 0.18); }
 
-/* Estante: cada platina com a cara do seu jogo */
-.estante { grid-template-columns: repeat(auto-fill, minmax(min(168px, 45%), 1fr)); gap: 14px; }
-.cartao-platina__mola { height: 100%; }
-.cartao-platina {
-  position: relative; height: 100%; display: flex; flex-direction: column; border-radius: 20px; overflow: hidden; text-decoration: none;
-  color: var(--texto); background: var(--tema-base);
-  border: 1px solid color-mix(in srgb, var(--tema-destaque) 28%, transparent);
-}
-.cartao-platina__arte { position: relative; display: block; aspect-ratio: 1; }
-.cartao-platina__arte::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 35%, color-mix(in srgb, var(--tema-base) 78%, transparent) 78%, var(--tema-base) 100%); }
-.cartao-platina__selo { position: absolute; top: 10px; right: 10px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; background: rgba(7, 8, 11, 0.72); }
-.cartao-platina__texto { display: flex; flex-direction: column; gap: 4px; padding: 0 12px 14px; margin-top: -20px; position: relative; }
-.cartao-platina__texto::before { content: ""; width: 24px; height: 3px; border-radius: 3px; background: var(--tema-destaque); margin-bottom: 4px; }
-.cartao-platina__texto strong {
-  color: var(--texto); font-size: max(15px, calc(19px * var(--tema-escala, 1))); line-height: var(--tema-altura, 1.15);
-  overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden;
-}
-.cartao-platina__texto span { font-size: 12px; color: var(--texto-3); }
-.cartao-platina--nova { box-shadow: 0 0 0 1px var(--tema-destaque), 0 14px 44px color-mix(in srgb, var(--tema-destaque) 30%, transparent); }
-.cartao-platina--nova::before {
-  content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; transform: translateX(-120%);
-  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.22) 50%, transparent 65%);
-  animation: reflexo-passa 1.2s linear 0.6s 1 forwards;
-}
 @keyframes reflexo-passa { to { transform: translateX(120%); } }
 
 /* Celebração por jogo: a arte do jogo é o palco */
@@ -725,11 +661,8 @@ button { font: inherit; color: inherit; }
 
 @media (min-width: 960px) {
   .inicio__progresso { grid-template-columns: 1fr 1fr; align-items: start; }
-  .perfil__capa { margin: -16px 0 0; padding: 160px 32px 28px; border-radius: var(--raio); }
-  .perfil__capa--arte { border: 1px solid var(--linha); }
   .celebracao__palco { position: fixed; inset: 0 0 0 240px; }
   .celebracao { margin: -48px -48px -80px; padding: 56px 48px 80px; }
-  .guia__hero--arte { padding: 120px 28px 24px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -755,13 +688,12 @@ button { font: inherit; color: inherit; }
 
 /* Alvos de toque de 44 px */
 .secao__linha .link-botao { display: inline-flex; align-items: center; min-height: 44px; padding: 0 4px; }
-.perfil__editar, .abas__item { min-height: 44px; }
+.abas__item { min-height: 44px; }
 .conta__dados .link { display: inline-flex; align-items: center; min-height: 44px; margin-block: -12px; }
 .editor__remover { align-self: flex-start; min-height: 44px; }
 .editor__remover:disabled { color: var(--texto-2); cursor: default; }
 
 /* Ajustes da revisão de testes */
-.cartao-platina__texto strong { padding-block: 0.12em; line-height: max(1.2, var(--tema-altura, 1.15)); }
 .campo__ver { min-height: 44px; }
 .acesso__troca a, .acesso__troca .link-botao { display: inline-flex; align-items: center; min-height: 44px; }
 
@@ -771,3 +703,476 @@ button { font: inherit; color: inherit; }
 /* Espera compacta (próximo passo): mesma linguagem da pesquisa, menor */
 .espera--compacta { min-height: 0; }
 .espera__frase { display: block; min-height: 1.4em; }
+
+/* =====================================================================
+   Metais da rota: tons de cada pedra, do escuro (0) ao claro (3).
+   São as facetas do Emblema. Molduras, medalhas, troféus por jogo e nível PSN.
+   ===================================================================== */
+:root {
+  --pedra-0: #26282e; --pedra-1: #393c45; --pedra-2: #555a65; --pedra-3: #7a808c;
+  --bronze-0: #8a4e2c; --bronze-1: #b06a40; --bronze-2: #d48a5f; --bronze-3: #f0b58e;
+  --prata-0: #7e8794; --prata-1: #9aa3af; --prata-2: #c4cbd5; --prata-3: #eef1f5;
+  --ouro-0: #a9741a; --ouro-1: #c98e1e; --ouro-2: #e8ae34; --ouro-3: #ffe7a3;
+  --platina-0: #3f78e0; --platina-1: #5e9bff; --platina-2: #8ec2ff; --platina-3: #e1eeff;
+  --diamante-0: #6fa8f0; --diamante-1: #a8d4ff; --diamante-2: #ddf0ff; --diamante-3: #ffffff;
+  /* Conquista bloqueada: a mesma forma, em silhueta. */
+  --silhueta-0: #14161b; --silhueta-1: #1b1e25; --silhueta-2: #262a35; --silhueta-3: #343a48;
+  --duracao-platina: 1.2s; /* espelho de duracao.platina */
+}
+[data-metal="pedra"] { --m0: var(--pedra-0); --m1: var(--pedra-1); --m2: var(--pedra-2); --m3: var(--pedra-3); }
+[data-metal="bronze"] { --m0: var(--bronze-0); --m1: var(--bronze-1); --m2: var(--bronze-2); --m3: var(--bronze-3); }
+[data-metal="prata"] { --m0: var(--prata-0); --m1: var(--prata-1); --m2: var(--prata-2); --m3: var(--prata-3); }
+[data-metal="ouro"] { --m0: var(--ouro-0); --m1: var(--ouro-1); --m2: var(--ouro-2); --m3: var(--ouro-3); }
+[data-metal="platina"], [data-metal="lenda"] { --m0: var(--platina-0); --m1: var(--platina-1); --m2: var(--platina-2); --m3: var(--platina-3); }
+[data-metal="diamante"] { --m0: var(--diamante-0); --m1: var(--diamante-1); --m2: var(--diamante-2); --m3: var(--diamante-3); }
+
+/* A arte que sangra até as bordas (guia e perfil) não pode criar rolagem lateral. */
+.casca { overflow-x: clip; }
+
+/* =====================================================================
+   Guia: herói com a cara do jogo
+   A arte ocupa quase a tela toda; o tema tinge a página (base → preto) e o destaque
+   marca bordas, abas, foco e barras. O destaque nunca vira texto corrido nem laranja.
+   ===================================================================== */
+.guia {
+  --respiro: 32px; /* padding de cima do .conteudo: o palco sobe até a borda da tela */
+  --largura-palco: 100vw;
+  --altura-heroi: clamp(480px, 68svh, 640px);
+  --tinta: color-mix(in srgb, var(--tema-base, #141824) 58%, var(--fundo));
+  position: relative; isolation: isolate; width: 100%; max-width: 760px; margin-inline: auto;
+}
+.guia :focus-visible { outline-color: var(--acento-texto); }
+.guia .cartao { background: color-mix(in srgb, var(--tema-base) 20%, var(--superficie)); border-color: color-mix(in srgb, var(--tema-destaque) 14%, var(--linha)); }
+
+.heroi { position: relative; display: flex; flex-direction: column; justify-content: flex-end; min-height: calc(var(--altura-heroi) - var(--respiro)); }
+.heroi[data-arte="nao"] { --altura-heroi: clamp(420px, 54svh, 540px); }
+.heroi__palco {
+  position: absolute; z-index: -1; top: calc(-1 * var(--respiro)); left: 50%; translate: -50% 0;
+  width: var(--largura-palco); height: calc(var(--altura-heroi) + 70vh); pointer-events: none;
+  background: linear-gradient(180deg, var(--tinta) 0, var(--tinta) calc(var(--altura-heroi) - 1px), transparent 100%);
+}
+.heroi__quadro { position: absolute; inset: 0 0 auto; height: var(--altura-heroi); overflow: hidden; }
+.heroi__arte { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
+/* Véu: escurece o alto (barra de status), a base (texto) e a esquerda no desktop. Contraste AA sobre qualquer arte. */
+.heroi__veu {
+  position: absolute; inset: 0;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--fundo) 50%, transparent) 0%, transparent 20%),
+    linear-gradient(180deg, transparent 26%, color-mix(in srgb, var(--tinta) 72%, transparent) 58%, color-mix(in srgb, var(--tinta) 94%, transparent) 80%, var(--tinta) 100%);
+}
+.heroi[data-arte="nao"] .heroi__quadro {
+  background:
+    radial-gradient(60% 70% at 82% 12%, color-mix(in srgb, var(--tema-destaque) 26%, transparent), transparent 70%),
+    radial-gradient(50% 60% at 0% 100%, color-mix(in srgb, var(--tema-destaque) 10%, transparent), transparent 70%),
+    repeating-linear-gradient(125deg, color-mix(in srgb, var(--tema-destaque) 5%, transparent) 0 1px, transparent 1px 46px);
+}
+.heroi__corpo { position: relative; display: grid; gap: 18px; padding-bottom: 8px; }
+.heroi__objetos { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; }
+/* Capa como caixa de jogo: proporção da própria arte, sombra e um reflexo estático. */
+.heroi__capa {
+  --proporcao: 1; position: relative; flex: none; display: block; height: 124px; aspect-ratio: var(--proporcao); border-radius: 12px; overflow: hidden;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--tema-destaque) 40%, var(--tema-base)), var(--tema-base) 75%);
+  box-shadow: 0 24px 48px rgba(0, 0, 0, 0.55), 0 0 0 1px color-mix(in srgb, var(--tema-destaque) 35%, transparent);
+}
+.heroi__capa img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.heroi__capa::after { content: ""; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; background: linear-gradient(115deg, rgba(255, 255, 255, 0.18) 0%, transparent 34%); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); }
+.heroi__capa--generica { display: grid; place-items: center; }
+.heroi__capa--generica span { font-size: calc(58px * var(--tema-escala, 1)); color: var(--texto); }
+.heroi__anel .anel svg circle:first-of-type { fill: color-mix(in srgb, var(--fundo) 78%, transparent); }
+.heroi__anel .anel__texto span { color: var(--texto-3); }
+.heroi__texto { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.heroi__selos { display: flex; flex-wrap: wrap; gap: 6px; }
+.heroi__selo { background: color-mix(in srgb, var(--fundo) 66%, transparent); }
+.heroi__titulo {
+  margin: 0; max-width: 18ch; color: var(--texto); text-shadow: 0 2px 28px rgba(0, 0, 0, 0.5);
+  font-size: calc(clamp(38px, 10.4vw, 56px) * var(--tema-escala, 1)); line-height: var(--tema-altura, 1.04);
+}
+.heroi__titulo[data-tamanho="medio"] { font-size: calc(clamp(32px, 8.6vw, 46px) * var(--tema-escala, 1)); max-width: 20ch; }
+.heroi__titulo[data-tamanho="longo"] { font-size: calc(clamp(27px, 7vw, 38px) * var(--tema-escala, 1)); max-width: 24ch; }
+.heroi__fatos { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.heroi__fatos li {
+  display: inline-flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 12px; border-radius: var(--raio-pilula);
+  background: color-mix(in srgb, var(--fundo) 64%, transparent); border: 1px solid color-mix(in srgb, var(--tema-destaque) 30%, transparent);
+  font-size: 13.5px; color: var(--texto-3);
+}
+.heroi__fatos strong { font-family: var(--fonte-titulo); font-size: 15px; color: var(--texto); font-variant-numeric: tabular-nums; }
+.heroi__fatos .icone { color: var(--acento-texto); }
+
+/* Abas logo abaixo do herói, grudando no topo ao rolar. Fundo opaco na cor do tema. */
+.guia__abas { position: sticky; top: 0; z-index: 6; display: flex; padding: 10px 0; margin-block: -10px -6px; }
+.guia__abas::before {
+  content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: 50%; translate: -50% 0; width: var(--largura-palco);
+  background: var(--tinta); border-bottom: 1px solid color-mix(in srgb, var(--tema-destaque) 16%, transparent);
+}
+.guia .abas { border-color: var(--acento-borda); background: color-mix(in srgb, var(--fundo) 60%, transparent); }
+.guia .abas__fundo { background: color-mix(in srgb, var(--acento) 18%, var(--elevado)); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--acento) 50%, transparent); }
+.guia__carregando { min-height: calc(var(--altura-heroi, 520px) - 32px); border-radius: var(--raio); }
+@media (max-width: 959px) {
+  /* No celular as abas ocupam a largura toda: alvos maiores para o polegar. */
+  .guia .abas { width: 100%; }
+  .guia .abas__item { flex: 1; min-height: 46px; }
+}
+@media (min-width: 1200px) { .guia { max-width: 1100px; } }
+
+@media (min-width: 960px) {
+  .guia { --respiro: 48px; --largura-palco: calc(100vw - 240px); --altura-heroi: clamp(560px, 80vh, 820px); }
+  .heroi[data-arte="nao"] { --altura-heroi: clamp(460px, 58vh, 580px); }
+  .heroi__veu {
+    background:
+      linear-gradient(180deg, color-mix(in srgb, var(--fundo) 40%, transparent) 0%, transparent 18%),
+      linear-gradient(90deg, color-mix(in srgb, var(--tinta) 70%, transparent) 0%, transparent 55%),
+      linear-gradient(180deg, transparent 34%, color-mix(in srgb, var(--tinta) 70%, transparent) 64%, color-mix(in srgb, var(--tinta) 94%, transparent) 84%, var(--tinta) 100%);
+  }
+  .heroi__corpo { grid-template-columns: auto minmax(0, 1fr) auto; align-items: end; gap: 32px; padding-bottom: 36px; }
+  .heroi__objetos { display: contents; }
+  .heroi__capa { grid-column: 1; grid-row: 1; height: clamp(200px, 26vh, 260px); border-radius: 16px; }
+  .heroi__texto { grid-column: 2; grid-row: 1; gap: 14px; padding-bottom: 4px; }
+  .heroi__anel { grid-column: 3; grid-row: 1; padding-bottom: 4px; }
+  .heroi__anel .anel { transform: scale(1.2); transform-origin: right bottom; }
+  .heroi__titulo { font-size: calc(clamp(48px, 5.2vw, 84px) * var(--tema-escala, 1)); }
+  .heroi__titulo[data-tamanho="medio"] { font-size: calc(clamp(42px, 4.2vw, 64px) * var(--tema-escala, 1)); }
+  .heroi__titulo[data-tamanho="longo"] { font-size: calc(clamp(34px, 3.2vw, 48px) * var(--tema-escala, 1)); }
+  .heroi__fatos li { min-height: 38px; padding: 0 14px; font-size: 14px; }
+}
+
+/* =====================================================================
+   Moldura da foto
+   ===================================================================== */
+.avatar-moldura { --tam: 112px; position: relative; flex: none; display: block; width: var(--tam); height: var(--tam); }
+/* Engaste e enfeites ficam em camadas próprias: são elas que assentam ao trocar de moldura (a foto fica parada). */
+.avatar-moldura__camada { position: absolute; inset: 0; display: block; }
+.avatar-moldura__camada > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.avatar-moldura__engaste { filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.5)); }
+.avatar-moldura__foto { position: absolute; inset: 16.667%; display: grid; place-items: center; border-radius: 50%; overflow: hidden; background: linear-gradient(150deg, var(--elevado), var(--superficie)); }
+.avatar-moldura__iniciais { font-family: var(--fonte-titulo); font-size: calc(var(--tam) * 0.24); font-weight: 700; letter-spacing: -0.02em; color: var(--texto); }
+/* Halo parado nas molduras mais altas. O brilho que passa (uma vez) é a faixa .avatar-moldura__reflexo, logo abaixo. */
+.avatar-moldura[data-moldura="platina"]::before, .avatar-moldura[data-moldura="diamante"]::before, .avatar-moldura[data-moldura="lenda"]::before {
+  content: ""; position: absolute; inset: -10%; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(closest-side, rgba(126, 184, 255, 0.3), transparent);
+}
+.avatar-moldura[data-moldura="lenda"]::before { background: radial-gradient(closest-side, rgba(232, 184, 74, 0.22), rgba(126, 184, 255, 0.14) 60%, transparent); }
+/* Brilho que passa uma vez no aro (Platina, Diamante, Lenda): a máscara recorta o aro (fora da foto);
+   a faixa tem o gradiente parado e só anda em translateX, com a opacidade subindo e descendo (Motion). */
+.avatar-moldura__brilho {
+  position: absolute; inset: 0; overflow: hidden; border-radius: 50%; pointer-events: none;
+  -webkit-mask-image: radial-gradient(closest-side, transparent 68%, #000 72%, #000 92%, transparent 97%);
+  mask-image: radial-gradient(closest-side, transparent 68%, #000 72%, #000 92%, transparent 97%);
+}
+.avatar-moldura__reflexo { position: absolute; inset: 0; opacity: 0; background: linear-gradient(105deg, transparent 32%, rgba(255, 255, 255, 0.62) 50%, transparent 68%); }
+/* A próxima moldura ainda não é sua: aparece parada, sem brilho. */
+.proxima-moldura .avatar-moldura__brilho { display: none; }
+@media (prefers-reduced-motion: reduce) { .avatar-moldura__brilho { display: none; } }
+
+/* =====================================================================
+   Perfil: topo com a capa, a foto com moldura e os números
+   ===================================================================== */
+.perfil { --respiro: 32px; --largura-palco: 100vw; position: relative; isolation: isolate; }
+.perfil-topo { position: relative; display: flex; flex-direction: column; gap: 18px; padding-top: 128px; }
+.perfil-topo__palco {
+  position: absolute; z-index: -1; top: calc(-1 * var(--respiro)); left: 50%; translate: -50% 0;
+  width: var(--largura-palco); height: calc(var(--respiro) + 236px); overflow: hidden; pointer-events: none;
+  background: radial-gradient(70% 120% at 85% 0%, var(--platina-fundo) 0%, transparent 70%), radial-gradient(50% 90% at 0% 0%, color-mix(in srgb, var(--platina-fundo) 70%, transparent) 0%, transparent 70%);
+}
+.perfil-topo__arte { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 35%; }
+.perfil-topo__veu { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(7, 8, 11, 0.35) 0%, rgba(7, 8, 11, 0.08) 30%, rgba(7, 8, 11, 0.6) 70%, var(--fundo) 100%); }
+.perfil-topo[data-arte="nao"] .perfil-topo__veu { background: linear-gradient(180deg, transparent 50%, var(--fundo) 100%); }
+.perfil-topo__corpo { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "foto acao" "texto texto"; align-items: end; gap: 14px 12px; }
+.perfil-topo__avatar { grid-area: foto; --tam: 128px; }
+.perfil-topo__editar { grid-area: acao; justify-self: end; gap: 8px; min-height: 44px; padding: 0 18px; }
+.perfil-topo__identidade { grid-area: texto; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.perfil-topo h1 { font-size: clamp(28px, 7.6vw, 46px); font-weight: 700; line-height: 1.06; overflow-wrap: anywhere; text-shadow: 0 2px 24px rgba(0, 0, 0, 0.4); }
+.perfil-topo__linha { display: flex; flex-wrap: wrap; gap: 8px; }
+.perfil-topo__psn, .perfil-topo__nivel {
+  display: inline-flex; align-items: center; gap: 6px; min-height: 30px; padding: 0 12px; border-radius: var(--raio-pilula);
+  background: color-mix(in srgb, var(--superficie) 88%, transparent); border: 1px solid var(--linha); font-size: 13px; font-weight: 600; color: var(--texto-3);
+}
+.perfil-topo__psn .icone { color: var(--texto-2); }
+.perfil-topo__nivel { color: var(--texto); border-color: color-mix(in srgb, var(--nivel) 45%, var(--linha)); background: color-mix(in srgb, var(--nivel) 10%, var(--superficie)); }
+.perfil-topo__bio { color: var(--texto-3); max-width: 60ch; }
+
+.perfil-numeros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; }
+.perfil-numeros > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 12px 14px; border-radius: 18px; background: var(--superficie); border: 1px solid var(--linha); }
+.perfil-numeros dt { display: flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--texto-2); }
+.perfil-numeros dt .icone { color: var(--texto-3); }
+.perfil-numeros dd { margin: 0; font-family: var(--fonte-titulo); font-size: 28px; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.perfil-numeros__platina { background: linear-gradient(150deg, var(--platina-fundo), var(--superficie)) !important; border-color: var(--platina-borda) !important; }
+.perfil-numeros__platina dd { color: var(--platina); }
+
+/* Vitrine: até 3 platinas em destaque */
+.vitrine .secao { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 10px; }
+.vitrine__nota { font-family: var(--fonte-texto); font-size: 12.5px; font-weight: 600; letter-spacing: 0; color: var(--texto-2); }
+.vitrine__escolher { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px; white-space: nowrap; }
+.vitrine__lista { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.vitrine__vaga { min-height: 196px; border-radius: 20px; background: var(--superficie); }
+.vitrine__lista > li { min-width: 0; }
+.vitrine__mola { height: 100%; }
+.vitrine__item {
+  position: relative; isolation: isolate; overflow: hidden; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px;
+  padding: 16px 8px 14px; border-radius: 20px; color: var(--texto); text-decoration: none; text-align: center;
+  background: radial-gradient(90% 60% at 50% 28%, color-mix(in srgb, var(--tema-destaque) 30%, transparent), transparent 72%), var(--tema-base);
+  border: 1px solid color-mix(in srgb, var(--tema-destaque) 38%, transparent);
+}
+.vitrine__item:focus-visible { outline-offset: 3px; }
+.vitrine__arte { position: absolute; inset: 0; z-index: -1; }
+.vitrine__arte img { display: block; width: 100%; height: 100%; object-fit: cover; opacity: 0.4; }
+.vitrine__arte::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, color-mix(in srgb, var(--tema-base) 30%, transparent) 0%, color-mix(in srgb, var(--tema-base) 92%, var(--fundo)) 72%); }
+.vitrine .trofeu-jogo { --tam: 70px; }
+.vitrine__texto { display: flex; flex-direction: column; gap: 3px; width: 100%; min-width: 0; }
+.vitrine__texto strong {
+  font-size: max(13px, calc(15px * var(--tema-escala, 1))); line-height: max(1.2, var(--tema-altura, 1.15)); padding-block: 0.1em;
+  overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.vitrine__texto span { font-size: 11.5px; color: var(--texto-3); }
+
+/* Seus números: nível PSN, nível do Rota e os números-chave */
+.perfil-dados__grade { display: grid; gap: 12px; }
+.psn {
+  gap: 16px;
+  background: radial-gradient(90% 80% at 0% 0%, color-mix(in srgb, var(--m2) 14%, transparent), transparent 62%), var(--superficie);
+  border-color: color-mix(in srgb, var(--m2) 32%, var(--linha));
+}
+.psn--carregando { min-height: 260px; }
+.psn__cabeca { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.psn__cabeca h2 { margin-right: auto; font-size: 18px; }
+.selo--metal { color: var(--m3); border-color: color-mix(in srgb, var(--m2) 55%, transparent); background: color-mix(in srgb, var(--m2) 14%, transparent); }
+.psn__corpo { display: flex; align-items: center; gap: 18px; }
+.psn__anel { position: relative; flex: none; width: 124px; height: 124px; }
+.psn__anel svg { display: block; width: 100%; height: 100%; }
+.psn__trilho { stroke: var(--linha); }
+.psn__numero { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.psn__numero strong {
+  font-family: var(--fonte-titulo); font-size: 38px; font-weight: 700; line-height: 1; letter-spacing: -0.03em; font-variant-numeric: tabular-nums;
+  background: linear-gradient(160deg, var(--m3), var(--m2) 55%, var(--m1)); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.psn__numero small { margin-top: 2px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--texto-2); }
+.psn__faixa { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.psn__faixas { list-style: none; margin: 0; padding: 0; height: 14px; display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); align-items: end; gap: 3px; }
+/* Cada degrau é o trilho; a cor dos já vencidos é uma camada por cima que corre da esquerda (scaleX). */
+.psn__degrau { position: relative; height: 7px; border-radius: 3px; background: color-mix(in srgb, var(--m2) 20%, var(--linha)); }
+.psn__degrau-cor { position: absolute; inset: 0; display: block; border-radius: inherit; transform-origin: left center; background: var(--m1); }
+.psn__degrau--atual { height: 14px; }
+.psn__degrau--atual .psn__degrau-cor { background: linear-gradient(180deg, var(--m3), var(--m2)); box-shadow: 0 0 10px color-mix(in srgb, var(--m2) 45%, transparent); }
+.psn__falta { font-size: 14px; color: var(--texto-3); }
+.psn__falta strong { font-family: var(--fonte-titulo); font-size: 22px; color: var(--texto); font-variant-numeric: tabular-nums; }
+.psn__faixa .discreto { font-size: 12px; }
+.psn__tipos { list-style: none; margin: 0; padding: 14px 0 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; border-top: 1px solid var(--linha-suave); }
+.psn__tipos li { display: flex; flex-direction: column; align-items: center; gap: 3px; text-align: center; }
+.psn__tipos strong { font-family: var(--fonte-titulo); font-size: 19px; line-height: 1.1; color: var(--nivel); font-variant-numeric: tabular-nums; }
+.psn__tipos span { font-size: 11.5px; color: var(--texto-2); }
+
+.chave { margin: 12px 0 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.chave > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 14px; border-radius: 18px; background: var(--superficie); border: 1px solid var(--linha); }
+.chave dt { display: flex; align-items: flex-start; gap: 6px; font-size: 12px; line-height: 1.3; color: var(--texto-2); }
+.chave dt .icone { flex: none; margin-top: -1px; color: var(--texto-3); }
+.chave dd { margin: 0; font-family: var(--fonte-titulo); font-size: 26px; font-weight: 700; line-height: 1.1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.chave .barra { margin-top: 4px; }
+.chave__nota { font-size: 11.5px; color: var(--texto-2); }
+
+/* Conquistas: medalhas por família */
+.conquistas { display: grid; gap: 12px; }
+.conquistas__familia { min-width: 0; padding: 16px 12px 18px; border-radius: var(--raio); background: var(--superficie); border: 1px solid var(--linha); }
+.conquistas__titulo { display: flex; align-items: center; gap: 8px; margin: 0 4px 14px; font-size: 16px; font-weight: 650; }
+.conquistas__titulo .icone { color: var(--texto-3); }
+.conquistas__conta { margin-left: auto; font-family: var(--fonte-texto); font-size: 12.5px; font-weight: 600; letter-spacing: 0; color: var(--texto-2); font-variant-numeric: tabular-nums; }
+/* Fileiras de 3 com a última centralizada; família de 4 vira 2 × 2. */
+.medalhas { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 16px 6px; }
+.medalhas > li { flex: 0 1 calc((100% - 12px) / 3); }
+.medalhas[data-quantos="4"] > li { flex-basis: calc((100% - 6px) / 2); }
+.medalha-item { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; text-align: center; }
+.medalha-item__arte { display: block; margin-bottom: 6px; }
+.medalha { display: block; overflow: visible; width: 72px; height: auto; }
+.medalha text { font-family: var(--fonte-titulo); font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.medalha__placa text { font-size: 9.5px; }
+.medalha__faixa { font-size: 10.5px; }
+.medalha__numero { font-size: 13px; }
+.medalha-item--feita .medalha { filter: drop-shadow(0 8px 14px color-mix(in srgb, var(--m2) 30%, transparent)); }
+.medalha--bloqueada {
+  --m0: var(--silhueta-0); --m1: var(--silhueta-1); --m2: var(--silhueta-2); --m3: var(--silhueta-3);
+  --diamante-0: var(--silhueta-1); --diamante-1: var(--silhueta-2); --diamante-2: var(--silhueta-2); --diamante-3: var(--silhueta-3);
+}
+.medalha--bloqueada .emblema { filter: grayscale(1) brightness(0.3); }
+/* Brilho que passa uma vez na medalha desbloqueada: camada HTML por cima do desenho, recortada pela
+   silhueta (clip-path vindo do componente). A faixa tem o gradiente parado e só anda em translateX e
+   muda a opacidade, no compositor; escalonada como a mola (--i, até 7). Nunca em loop. */
+.medalha-item__arte { position: relative; }
+.medalha__brilho { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.medalha__reflexo {
+  position: absolute; inset: 0; opacity: 0; transform: translateX(-100%);
+  background: linear-gradient(105deg, transparent 36%, rgba(255, 255, 255, 0.5) 50%, transparent 64%);
+  animation: medalha-reflexo var(--duracao-platina) var(--curva-travessia) calc(var(--atraso-reflexo-medalha) + var(--i, 0) * var(--escalonamento)) 1 both;
+}
+@keyframes medalha-reflexo { 0% { transform: translateX(-100%); opacity: 0; } 30% { opacity: 1; } 100% { transform: translateX(100%); opacity: 0; } }
+.medalha-item__titulo { font-size: 13px; font-weight: 650; line-height: 1.25; }
+.medalha-item__detalhe { font-size: 12px; color: var(--texto-2); font-variant-numeric: tabular-nums; }
+.medalha-item--feita .medalha-item__detalhe { color: var(--texto-3); }
+.medalha-item__barra { width: 64px; height: 4px; margin-top: 5px; }
+.medalha-item__barra .barra__preenchida { background: var(--m2); }
+
+/* Estante: cada platina é um troféu com a cara do jogo */
+.estante { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(156px, 45%), 1fr)); gap: 12px; }
+.estante-vazia { align-items: flex-start; }
+.cartao-platina__mola { height: 100%; }
+.cartao-platina {
+  position: relative; isolation: isolate; height: 100%; display: flex; flex-direction: column; overflow: hidden; border-radius: 20px;
+  color: var(--texto); text-decoration: none; background: var(--tema-base); border: 1px solid color-mix(in srgb, var(--tema-destaque) 28%, transparent);
+}
+.cartao-platina__palco { position: relative; display: flex; flex-direction: column; align-items: center; padding: 20px 0 12px; }
+.cartao-platina__arte { position: absolute; inset: 0; z-index: -2; display: block; opacity: 0.34; }
+.cartao-platina__palco::before {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: radial-gradient(55% 50% at 50% 42%, color-mix(in srgb, var(--tema-destaque) 34%, transparent), transparent 72%), linear-gradient(180deg, transparent 45%, var(--tema-base) 100%);
+}
+.cartao-platina .trofeu-jogo { --tam: 84px; }
+.cartao-platina__pedestal {
+  display: block; width: 62%; height: 12px; margin-top: -2px;
+  clip-path: polygon(12% 0, 88% 0, 100% 100%, 0 100%);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--tema-destaque) 60%, var(--fundo)), color-mix(in srgb, var(--tema-destaque) 16%, var(--fundo)));
+}
+.cartao-platina__marco {
+  position: absolute; top: 10px; left: 10px; padding: 2px 9px; border-radius: var(--raio-pilula);
+  background: color-mix(in srgb, var(--fundo) 76%, transparent); border: 1px solid var(--platina-borda);
+  font-size: 11px; font-weight: 700; color: var(--platina); font-variant-numeric: tabular-nums;
+}
+.cartao-platina__texto { display: flex; flex-direction: column; gap: 4px; padding: 2px 12px 14px; }
+.cartao-platina__texto::before { content: ""; width: 24px; height: 3px; margin-bottom: 4px; border-radius: 3px; background: var(--tema-destaque); }
+.cartao-platina__texto strong {
+  color: var(--texto); font-size: max(15px, calc(18px * var(--tema-escala, 1))); line-height: max(1.2, var(--tema-altura, 1.15)); padding-block: 0.12em;
+  overflow-wrap: break-word; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+}
+.cartao-platina__texto span { font-size: 12px; color: var(--texto-3); }
+.cartao-platina--nova { box-shadow: 0 0 0 1px var(--tema-destaque), 0 14px 44px color-mix(in srgb, var(--tema-destaque) 30%, transparent); }
+.cartao-platina--nova::before {
+  content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; transform: translateX(-120%);
+  background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.22) 50%, transparent 65%);
+  animation: reflexo-passa 1.2s linear 0.6s 1 forwards;
+}
+
+/* Troféu personalizado de um jogo: a capa lapidada, engaste nas cores do jogo */
+.trofeu-jogo {
+  --tam: 96px;
+  --m0: color-mix(in srgb, var(--tema-destaque) 28%, var(--fundo)); --m1: color-mix(in srgb, var(--tema-destaque) 60%, var(--fundo));
+  --m2: var(--tema-destaque); --m3: color-mix(in srgb, var(--tema-destaque) 40%, #fff);
+  position: relative; flex: none; display: block; width: var(--tam); height: calc(var(--tam) * 1.2);
+}
+.trofeu-jogo > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.trofeu-jogo__engaste { filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.5)); }
+.trofeu-jogo__capa {
+  position: absolute; left: 9%; top: 7.5%; width: 82%; height: 82.5%; display: grid; place-items: center; overflow: hidden;
+  clip-path: polygon(20.73% 0, 79.27% 0, 100% 18.18%, 100% 58.59%, 50% 100%, 0 58.59%, 0 18.18%);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--tema-destaque) 45%, var(--tema-base)), var(--tema-base) 80%);
+}
+.trofeu-jogo__capa img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.trofeu-jogo__inicial { margin-top: -14%; font-size: calc(var(--tam) * 0.4 * var(--tema-escala, 1)); color: var(--texto); }
+.trofeu-jogo__selo {
+  position: absolute; left: 50%; top: 84%; translate: -50% -50%; display: grid; place-items: center;
+  width: calc(var(--tam) * 0.3); aspect-ratio: 1; border-radius: 50%; background: var(--fundo); box-shadow: 0 0 0 1.5px var(--m2);
+}
+.trofeu-jogo__selo svg { width: 72%; height: 72%; }
+
+/* Horas por jogo: ranking com capa, barra na cor do jogo e selo de platinado */
+.ranking { list-style: none; margin: 0 0 10px; padding: 6px; display: flex; flex-direction: column; gap: 2px; border-radius: var(--raio); background: var(--superficie); border: 1px solid var(--linha); }
+.ranking__item { --cor-barra: var(--cor-jogo, var(--prata-1)); display: grid; grid-template-columns: 22px auto minmax(0, 1fr); align-items: center; gap: 12px; padding: 10px; border-radius: 16px; }
+.ranking__item[data-platinado] { --cor-barra: var(--cor-jogo, var(--platina)); }
+.ranking__item--primeiro { background: linear-gradient(110deg, color-mix(in srgb, var(--cor-barra) 14%, transparent), transparent 70%); }
+.ranking__pos { font-family: var(--fonte-titulo); font-size: 17px; font-weight: 700; text-align: center; color: var(--texto-2); font-variant-numeric: tabular-nums; }
+.ranking__item--primeiro .ranking__pos { color: var(--texto); }
+.ranking__capa { width: 48px; height: 48px; border-radius: 12px; }
+.ranking__item--primeiro .ranking__capa { width: 60px; height: 60px; border-radius: 14px; box-shadow: 0 10px 24px rgba(0, 0, 0, 0.4); }
+.ranking__info { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.ranking__linha { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.ranking__nome { min-width: 0; font-size: 14.5px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ranking__horas { flex: none; font-size: 12px; color: var(--texto-2); }
+.ranking__horas strong { font-family: var(--fonte-titulo); font-size: 18px; color: var(--texto); font-variant-numeric: tabular-nums; }
+.ranking__barra { height: 6px; }
+.ranking__barra .barra__preenchida { background: linear-gradient(90deg, color-mix(in srgb, var(--cor-barra) 50%, transparent), var(--cor-barra)); }
+.ranking__meta { font-size: 12px; color: var(--texto-2); }
+.ranking__platinado { display: inline-flex; align-items: center; gap: 5px; font-weight: 600; color: var(--platina); }
+
+/* Editor do perfil: seções, molduras e vitrine */
+.editor__cabeca { display: flex; flex-direction: column; gap: 2px; }
+.editor__cabeca .secao { margin: 0; }
+.editor__grupo + .editor__grupo, .editor > .campo, .editor > .editor__grupo:not(:first-of-type) { padding-top: 16px; border-top: 1px solid var(--linha-suave); }
+.editor__grupo legend { display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 8px; font-size: 14px; font-weight: 650; color: var(--texto); }
+.editor__grupo legend .icone { color: var(--texto-3); }
+.editor__grupo:focus { outline: none; }
+.editor__conta { margin-left: auto; font-size: 12.5px; font-weight: 600; color: var(--texto-2); font-variant-numeric: tabular-nums; }
+.editor__ajuda { margin-top: -4px; font-size: 13px; color: var(--texto-2); }
+/* Todas as molduras à vista (as bloqueadas também: é o que dá vontade de subir de nível). */
+.editor__molduras { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: 8px; padding: 4px; }
+.moldura-opcao {
+  display: flex; flex-direction: column; align-items: center; gap: 4px; min-height: 44px; padding: 12px 6px 10px; border-radius: 18px;
+  border: 1px solid var(--linha); background: var(--elevado); color: var(--texto); text-align: center; cursor: pointer;
+}
+.moldura-opcao:hover:not([aria-disabled="true"]) { border-color: var(--platina-borda); }
+.moldura-opcao[aria-checked="true"] { border-color: var(--platina); background: color-mix(in srgb, var(--platina) 8%, var(--elevado)); box-shadow: 0 0 0 3px rgba(142, 194, 255, 0.22); }
+.moldura-opcao--bloqueada { cursor: not-allowed; }
+.moldura-opcao__arte { position: relative; display: block; margin-bottom: 2px; }
+.moldura-opcao--bloqueada .avatar-moldura { opacity: 0.45; }
+.moldura-opcao__cadeado { position: absolute; right: -2px; bottom: 0; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: var(--fundo); border: 1px solid var(--linha); color: var(--texto-3); }
+.moldura-opcao__nome { font-size: 13px; font-weight: 650; }
+.moldura-opcao__estado { font-size: 11.5px; color: var(--texto-2); }
+.moldura-opcao[aria-checked="true"] .moldura-opcao__estado { color: var(--platina); font-weight: 600; }
+.editor__vitrine { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); gap: 8px; }
+.vitrine-opcao {
+  position: relative; width: 100%; display: flex; align-items: center; gap: 12px; min-height: 76px; padding: 8px 12px; border-radius: 16px;
+  border: 1px solid var(--linha); background: var(--elevado); color: var(--texto); text-align: left; cursor: pointer;
+}
+.vitrine-opcao:hover:not([aria-disabled="true"]) { border-color: var(--platina-borda); }
+.vitrine-opcao[aria-pressed="true"] { border-color: var(--platina); background: color-mix(in srgb, var(--platina) 9%, var(--elevado)); }
+.vitrine-opcao[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
+.vitrine-opcao__nome { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.vitrine-opcao__marca {
+  flex: none; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--linha);
+  font-family: var(--fonte-titulo); font-size: 13px; font-weight: 700; color: var(--fundo); font-variant-numeric: tabular-nums;
+}
+.vitrine-opcao[aria-pressed="true"] .vitrine-opcao__marca { background: var(--platina); border-color: var(--platina); }
+/* Salvar e Cancelar sempre à mão no celular (acima da barra de navegação). */
+.editor__acoes {
+  position: sticky; bottom: 92px; z-index: 3; display: flex; gap: 10px; margin: 0 -10px -8px; padding: 10px; border-radius: 22px;
+  background: var(--superficie); border: 1px solid var(--linha); box-shadow: 0 -12px 30px rgba(0, 0, 0, 0.35);
+}
+.editor__acoes .botao { flex: 1 1 0; white-space: nowrap; }
+
+@media (min-width: 960px) {
+  .perfil { --respiro: 48px; --largura-palco: calc(100vw - 240px); }
+  .perfil-topo { padding-top: 196px; gap: 22px; }
+  .perfil-topo__palco { height: calc(var(--respiro) + 330px); }
+  .perfil-topo__corpo { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: "foto texto acao"; gap: 28px; }
+  .perfil-topo__avatar { --tam: 168px; }
+  .perfil-topo__identidade { padding-bottom: 12px; }
+  .perfil-topo__editar { align-self: end; margin-bottom: 14px; }
+  .perfil-numeros { grid-template-columns: repeat(3, minmax(0, 200px)); margin-left: calc(168px + 28px); }
+  .vitrine__lista { gap: 14px; }
+  .vitrine__item { flex-direction: row; align-items: center; gap: 18px; min-height: 164px; padding: 18px 20px; text-align: left; background: radial-gradient(60% 90% at 18% 50%, color-mix(in srgb, var(--tema-destaque) 30%, transparent), transparent 72%), var(--tema-base); }
+  .vitrine__arte::after { background: linear-gradient(90deg, color-mix(in srgb, var(--tema-base) 40%, transparent) 0%, color-mix(in srgb, var(--tema-base) 90%, var(--fundo)) 62%); }
+  .vitrine .trofeu-jogo { --tam: 96px; }
+  .vitrine__texto { gap: 6px; }
+  .vitrine__texto strong { font-size: max(16px, calc(20px * var(--tema-escala, 1))); }
+  .vitrine__texto span { font-size: 12.5px; }
+  .perfil-dados__grade { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: stretch; }
+  .perfil-dados__lado { display: grid; grid-template-rows: 1fr auto; }
+  .conquistas { grid-template-columns: minmax(0, 4fr) minmax(0, 3fr); }
+  .conquistas__familia:first-child { grid-column: 1 / -1; }
+  .conquistas__familia { padding: 20px 16px 22px; }
+  .medalhas { flex-wrap: nowrap; justify-content: space-around; }
+  .medalhas > li, .medalhas[data-quantos="4"] > li { flex: 1 1 0; }
+  .medalha { width: 88px; }
+  .estante { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
+  .cartao-platina .trofeu-jogo { --tam: 96px; }
+  .ranking { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(var(--linhas, 5), auto); grid-auto-flow: column; column-gap: 10px; }
+  .editor__acoes { bottom: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .medalha__brilho { display: none; }
+}
+
+/* Próxima moldura: o que falta para a foto ganhar a pedra seguinte */
+.perfil-dados__lado { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.perfil-dados__lado > .nivel { justify-content: center; }
+.proxima-moldura { flex-direction: row; align-items: center; gap: 16px; }
+.proxima-moldura .avatar-moldura { --tam: 76px; }
+.proxima-moldura__texto { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.proxima-moldura__texto strong { font-family: var(--fonte-titulo); font-size: 17px; }
+.proxima-moldura__requisito { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--texto-3); }
+.proxima-moldura__requisito .icone { color: var(--texto-2); }

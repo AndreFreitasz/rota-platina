@@ -5,11 +5,10 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 
-import { AnelProgresso } from "@/components/AnelProgresso";
-import { Capa } from "@/components/Capa";
 import { falaDaResposta } from "@/components/CartaoResposta";
 import { Especialista, useConversa } from "@/components/Especialista";
 import { CartaoTrofeu } from "@/components/CartaoTrofeu";
+import { HeroiDoJogo } from "@/components/HeroiDoJogo";
 import { ETAPAS_PASSO, ETAPAS_ROTEIRO, EsperaPesquisa } from "@/components/EsperaPesquisa";
 import { Roteiro } from "@/components/Roteiro";
 import {
@@ -23,10 +22,9 @@ import {
   marcarPassoFeito,
   passoGuardado,
   perguntarAoEspecialista,
-  usandoExemplo,
 } from "@/lib/api";
 import { curva, duracao, mola } from "@/lib/movimento";
-import { estiloDoTema, imagemPSN } from "@/lib/temas";
+import { estiloDoTema } from "@/lib/temas";
 import { useVoz } from "@/lib/useVoz";
 import type { Jogo, JogoDetalhe, MetaJogo, ProximoPasso, RoteiroCompleto, Trofeu } from "@/lib/tipos";
 import { TextoDestaque, semMarcas } from "@/components/TextoDestaque";
@@ -56,7 +54,7 @@ function GuiaDaBiblioteca({ id }: { id: string | null }) {
         {erroJogos}
       </p>
     );
-  if (!jogos) return <div className="cartao cartao--carregando" aria-busy="true" aria-label="Carregando o guia" />;
+  if (!jogos) return <div className="cartao cartao--carregando guia__carregando" aria-busy="true" aria-label="Carregando o guia" />;
   // Com id, abre exatamente esse jogo (nunca outro no lugar). Sem id, o jogo mais recente.
   const jogo = id ? jogos.find((j) => j.id === id) : jogos[0];
   if (!jogo) {
@@ -96,7 +94,7 @@ function GuiaPeloTitulo({ titulo }: { titulo: string }) {
       </div>
     );
   }
-  if (!detalhe) return <div className="cartao cartao--carregando" aria-busy="true" aria-label="Buscando o jogo na PSN" />;
+  if (!detalhe) return <div className="cartao cartao--carregando guia__carregando" aria-busy="true" aria-label="Buscando o jogo na PSN" />;
   return (
     <GuiaDoJogo key={detalhe.jogo.id} jogo={detalhe.jogo} metaInicial={detalhe.meta} trofeus={detalhe.trofeus} foraDaBiblioteca={!detalhe.na_biblioteca} />
   );
@@ -247,51 +245,21 @@ function GuiaDoJogo({
 
   const feitos = jogo.conquistados.bronze + jogo.conquistados.prata + jogo.conquistados.ouro + jogo.conquistados.platina;
   const total = jogo.total.bronze + jogo.total.prata + jogo.total.ouro + jogo.total.platina || trofeus?.length || 0;
-  const arte = imagemPSN(meta?.fundo ?? meta?.capa, 1400);
 
   return (
     <div className="pagina guia" style={estiloDoTema(meta?.tema, meta?.cor_base, meta?.cor_destaque)}>
-      <header className={arte ? "guia__hero guia__hero--arte" : "guia__hero"}>
-        {arte && (
-          <motion.img
-            className="guia__arte"
-            src={arte}
-            alt=""
-            aria-hidden="true"
-            referrerPolicy="no-referrer"
-            decoding="async"
-            initial={reduzir ? false : { opacity: 0, scale: 1.06 }}
-            animate={{ opacity: 1, scale: 1 }}
-            transition={{ duration: reduzir ? 0 : duracao.arte, ease: curva.saida }}
-          />
-        )}
-        <div className="guia__topo">
-          {foraDaBiblioteca ? (
-            <Capa src={meta?.capa} largura={240} cor={meta?.cor_base} className="capa capa--grande" carregar="eager" />
-          ) : (
-            <AnelProgresso porcentagem={jogo.progresso} feitos={feitos} total={total} />
-          )}
-          <div>
-            <span className={jogo.guia_completo ? "selo selo--platina" : "selo"}>{jogo.guia_completo ? "Guia completo" : "Guia geral da IA"}</span>
-            <h1 className="tema-titulo">{jogo.nome}</h1>
-            <p className="discreto">
-              {foraDaBiblioteca
-                ? `Fora da sua biblioteca · ${total} troféus${jogo.plataforma ? ` · ${jogo.plataforma}` : ""}`
-                : usandoExemplo
-                  ? "Capítulo 5 de 8 · faltam uns 9 h"
-                  : `${feitos} de ${total} troféus${jogo.plataforma ? ` · ${jogo.plataforma}` : ""}${jogo.horas ? ` · ${Math.round(jogo.horas)} h jogadas` : ""}`}
-            </p>
-          </div>
-        </div>
-      </header>
+      <HeroiDoJogo jogo={jogo} meta={meta} feitos={feitos} total={total} foraDaBiblioteca={foraDaBiblioteca} />
 
-      <div className="abas" role="tablist" aria-label="Modo do guia">
-        {(["agora", "roteiro"] as Aba[]).map((a) => (
-          <button key={a} role="tab" type="button" aria-selected={aba === a} className="abas__item" onClick={() => setAba(a)}>
-            {aba === a && <motion.span layoutId="aba-ativa" className="abas__fundo" transition={reduzir ? { duration: 0 } : mola} />}
-            <span>{a === "agora" ? "Agora" : "Roteiro"}</span>
-          </button>
-        ))}
+      {/* As abas grudam no topo ao rolar, com o fundo do tema (opaco: nada de desfoque sobre a arte). */}
+      <div className="guia__abas">
+        <div className="abas" role="tablist" aria-label="Modo do guia">
+          {(["agora", "roteiro"] as Aba[]).map((a) => (
+            <button key={a} role="tab" type="button" aria-selected={aba === a} className="abas__item" onClick={() => setAba(a)}>
+              {aba === a && <motion.span layoutId="aba-ativa" className="abas__fundo" transition={reduzir ? { duration: 0 } : mola} />}
+              <span>{a === "agora" ? "Agora" : "Roteiro"}</span>
+            </button>
+          ))}
+        </div>
       </div>
 
       <AnimatePresence mode="wait" initial={false}>

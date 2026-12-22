@@ -4,20 +4,16 @@ import { motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 
 import { mola } from "@/lib/movimento";
+import { mesAno } from "@/lib/perfil";
 import { estiloDoTema } from "@/lib/temas";
 import type { Platina } from "@/lib/tipos";
 
 import { Capa } from "./Capa";
-import { Emblema } from "./Emblema";
+import { TrofeuDoJogo } from "./TrofeuDoJogo";
 
-function quando(data?: string | null): string {
-  if (!data) return "";
-  const d = new Date(data);
-  return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("pt-BR", { month: "short", year: "numeric" }).replace(" de ", " ");
-}
-
-// Cada platina com a cara do seu jogo: arte, cores e a fonte do gênero.
-export function CartaoPlatina({ platina, nova = false }: { platina: Platina; nova?: boolean }) {
+// Cada platina vira um troféu personalizado: a capa lapidada com as cores do jogo, num pedestal,
+// e o nome na fonte do gênero. A 1ª, a 10ª, a 25ª… ganham a fita do marco.
+export function CartaoPlatina({ platina, nova = false, marco }: { platina: Platina; nova?: boolean; marco?: number }) {
   const reduzir = useReducedMotion();
   const { meta } = platina;
   return (
@@ -29,15 +25,17 @@ export function CartaoPlatina({ platina, nova = false }: { platina: Platina; nov
         aria-label={`${platina.nome}: ver a celebração da platina`}
         title={platina.nome}
       >
-        <Capa src={meta.capa ?? meta.fundo} largura={360} cor={meta.cor_base} className="cartao-platina__arte" />
-        <span className="cartao-platina__selo" aria-hidden="true">
-          <Emblema nivel="platina" tamanho={26} brilho={nova} />
+        <span className="cartao-platina__palco" aria-hidden="true">
+          <Capa src={meta.fundo ?? meta.capa} largura={360} cor={meta.cor_base} className="cartao-platina__arte" />
+          <TrofeuDoJogo nome={platina.nome} meta={meta} />
+          <span className="cartao-platina__pedestal" />
         </span>
+        {marco && <span className="cartao-platina__marco">{marco}ª platina</span>}
         <span className="cartao-platina__texto">
           <strong className="tema-titulo">{platina.nome}</strong>
           <span>
             {nova ? "Nova · " : ""}
-            {quando(platina.data)}
+            {mesAno(platina.data)}
             {platina.horas ? ` · ${Math.round(platina.horas)} h` : ""}
           </span>
         </span>
