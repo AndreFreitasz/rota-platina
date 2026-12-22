@@ -1,6 +1,7 @@
-import { jogosExemplo, passosExemplo, resumoExemplo, roteiroExemplo } from "./exemplo";
+import { fontesExemplo, jogosExemplo, passosExemplo, respostaExemplo, resumoExemplo, roteiroExemplo, videosExemplo } from "./exemplo";
 import type {
   EtapaRoteiro,
+  Fonte,
   Jogo,
   JogoDetalhe,
   MetaJogo,
@@ -8,12 +9,15 @@ import type {
   OpcoesPerfil,
   Platina,
   ProximoPasso,
+  RespostaEspecialista,
   ResultadoBusca,
   Resumo,
   ResumoRoteiro,
+  RoteiroCompleto,
   SessaoCriada,
   Trofeu,
   Usuario,
+  Video,
 } from "./tipos";
 
 // Sem NEXT_PUBLIC_API_URL, o app usa os dados de exemplo e uma conta local de demonstração.
@@ -60,7 +64,10 @@ export function temSessaoSalva(): boolean {
 // Avisa o app quando o servidor diz que a sessão acabou (token vencido ou revogado).
 export const EVENTO_SESSAO_EXPIRADA = "rp:sessao-expirada";
 
-async function pedir<T>(caminho: string, init?: RequestInit & { semToken?: boolean; demorado?: boolean }): Promise<T> {
+// Quanto esperar a API: a IA com busca na web (roteiro e perguntas) pode levar alguns minutos.
+type Espera = boolean | "pesquisa";
+
+async function pedir<T>(caminho: string, init?: RequestInit & { semToken?: boolean; demorado?: Espera }): Promise<T> {
   const token = ler(CHAVE_TOKEN);
   let resposta: Response;
   try {
@@ -72,7 +79,7 @@ async function pedir<T>(caminho: string, init?: RequestInit & { semToken?: boole
         ...(init?.headers ?? {}),
       },
       // A IA e a PSN podem levar mais tempo; o servidor desiste em 60 s, então esperamos um pouco mais.
-      signal: AbortSignal.timeout(init?.demorado ? 70000 : 25000),
+      signal: AbortSignal.timeout(init?.demorado === "pesquisa" ? 290000 : init?.demorado ? 70000 : 25000),
     });
   } catch (erro) {
     if (erro instanceof DOMException && (erro.name === "TimeoutError" || erro.name === "AbortError")) {
@@ -375,23 +382,41 @@ const ORDEM: Nivel[] = ["bronze", "prata", "ouro", "platina"];
 
 interface RoteiroDaApi {
   tipo: "completo" | "geral";
-  resumo: { dificuldade: number | null; tempo_estimado: string | null; jogadas: number | null; perdiveis: number; online: boolean };
-  etapas: { numero: number; titulo: string; descricao: string; trofeus: number[] }[];
+  resumo: {
+    dificuldade: number | null;
+    tempo_estimado: string | null;
+    jogadas: number | null;
+    perdiveis: number;
+    online: boolean;
+    dicas?: string[];
+  };
+  etapas: {
+    numero: number;
+    titulo: string;
+    descricao: string;
+    horas?: string | null;
+    onde?: string | null;
+    trofeus: { id: number; como: string; perdivel: boolean }[];
+  }[];
+  fontes?: Fonte[];
+  videos?: Video[];
 }
 
 // Junta o roteiro da IA com os troféus do jogador, no formato que a tela usa.
-export async function buscarRoteiro(
-  jogoId: string,
-  trofeusDoJogo?: Trofeu[],
-): Promise<{ resumo: ResumoRoteiro; etapas: EtapaRoteiro[] }> {
-  if (!API) return { resumo: resumoExemplo, etapas: roteiroExemplo };
+export async function buscarRoteiro(jogoId: string, trofeusDoJogo?: Trofeu[]): Promise<RoteiroCompleto> {
+  if (!API) return { resumo: resumoExemplo, etapas: roteiroExemplo, fontes: fontesExemplo, videos: videosExemplo };
   const [roteiro, trofeus] = await Promise.all([
-    pedir<RoteiroDaApi>("/guia/roteiro", { method: "POST", body: JSON.stringify({ jogo_id: jogoId }), demorado: true }),
+    pedir<RoteiroDaApi>("/guia/roteiro", { method: "POST", body: JSON.stringify({ jogo_id: jogoId }), demorado: "pesquisa" }),
     trofeusDoJogo ? Promise.resolve(trofeusDoJogo) : buscarTrofeus(jogoId),
   ]);
   const porId = new Map(trofeus.map((t) => [t.id, t]));
   const etapas = roteiro.etapas.map((etapa) => {
-    const lista = etapa.trofeus.map((id) => porId.get(id)).filter((t): t is Trofeu => Boolean(t));
+    const lista = etapa.trofeus
+      .map(({ id, como, perdivel }): Trofeu | null => {
+        const t = porId.get(id);
+        return t ? { ...t, como, perdivel: perdivel || t.perdivel } : null;
+      })
+      .filter((t): t is Trofeu => t !== null);
     const nivel = lista.reduce<Nivel>((maior, t) => (ORDEM.indexOf(t.nivel) > ORDEM.indexOf(maior) ? t.nivel : maior), "bronze");
     return {
       numero: etapa.numero,
@@ -401,11 +426,38 @@ export async function buscarRoteiro(
       feitos: lista.filter((t) => t.conquistado).length,
       total: lista.length,
       trofeus: lista,
+      horas: etapa.horas ?? null,
+      onde: etapa.onde ?? null,
     };
   });
   const r = roteiro.resumo;
   return {
-    resumo: { dificuldade: r.dificuldade ?? 0, tempo: r.tempo_estimado ?? "—", jogadas: r.jogadas ?? 1, perdiveis: r.perdiveis, online: r.online },
+    resumo: {
+      dificuldade: r.dificuldade ?? 0,
+      tempo: r.tempo_estimado ?? "—",
+      jogadas: r.jogadas ?? 1,
+      perdiveis: r.perdiveis,
+      online: r.online,
+      dicas: r.dicas ?? [],
+    },
     etapas,
+    fontes: roteiro.fontes ?? [],
+    videos: roteiro.videos ?? [],
   };
+}
+
+// Pergunta livre ao Especialista: ele pesquisa em sites de troféus e no YouTube e responde em detalhe.
+export async function perguntarAoEspecialista(params: {
+  jogoId: string;
+  pergunta: string;
+  capitulo?: string;
+}): Promise<RespostaEspecialista> {
+  const pergunta = params.pergunta.trim().slice(0, 1000);
+  if (pergunta.length < 3) throw new ErroDaApi("Escreva a sua dúvida com um pouco mais de detalhe.", 422);
+  if (!API) return respostaExemplo;
+  return pedir<RespostaEspecialista>("/guia/pergunta", {
+    method: "POST",
+    demorado: "pesquisa",
+    body: JSON.stringify({ jogo_id: params.jogoId, pergunta, capitulo: params.capitulo }),
+  });
 }

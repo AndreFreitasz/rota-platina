@@ -137,13 +137,27 @@ def cota_de_ia_restante(db: Session, usuario: UsuarioDB, limite_por_dia: int) ->
 
 def gastar_cota_de_ia(db: Session, usuario: UsuarioDB, limite_por_dia: int) -> int:
     """Conta uma pergunta à IA no dia de hoje (UTC). Devolve quantas ainda restam."""
-    hoje = agora().date()
-    uso = db.scalar(select(UsoIA).where(UsoIA.usuario_id == usuario.id, UsoIA.dia == hoje))
-    if uso is None:
-        uso = UsoIA(usuario_id=usuario.id, dia=hoje, chamadas=0)
-        db.add(uso)
-    if uso.chamadas >= limite_por_dia:
+    # Atômico: soma só se ainda estiver abaixo do limite, numa instrução só (pedidos em paralelo em
+    # instâncias diferentes não leem o mesmo valor e passam juntos).
+    if limite_por_dia <= 0:
         raise CotaDeIAEsgotada()
-    uso.chamadas += 1
+    hoje = agora().date()
+    if db.get_bind().dialect.name == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert
+    else:
+        from sqlalchemy.dialects.sqlite import insert
+    comando = (
+        insert(UsoIA)
+        .values(usuario_id=usuario.id, dia=hoje, chamadas=1)
+        .on_conflict_do_update(
+            index_elements=[UsoIA.usuario_id, UsoIA.dia],
+            set_={"chamadas": UsoIA.chamadas + 1},
+            where=UsoIA.chamadas < limite_por_dia,
+        )
+        .returning(UsoIA.chamadas)
+    )
+    usado = db.execute(comando).scalar_one_or_none()
     db.commit()
-    return limite_por_dia - uso.chamadas
+    if usado is None:
+        raise CotaDeIAEsgotada()
+    return limite_por_dia - usado

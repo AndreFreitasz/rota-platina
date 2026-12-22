@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import time
+from datetime import datetime, timedelta
 
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy import select
@@ -182,7 +184,59 @@ def aplicar_meta(db: Session, jogos: list[Jogo]) -> list[Jogo]:
 
 
 # Sobe quando o jeito de gerar o roteiro muda: os guardados com versão antiga são gerados de novo.
-VERSAO_ROTEIRO = 2
+# 3: troféus com "como conquistar", etapas com horas e onde, dicas, fontes e vídeos da pesquisa na web.
+VERSAO_ROTEIRO = 3
+
+
+_URL_NO_TEXTO = re.compile(r"(?i)\bhttps?://\S+|\bwww\.\S+")
+
+
+def _limpo(texto: str | None, limite: int) -> str | None:
+    """Texto do roteiro sem endereços (links só passam pelo filtro de fontes) e com tamanho máximo."""
+    if texto is None:
+        return None
+    return " ".join(_URL_NO_TEXTO.sub("", texto).split())[:limite]
+
+
+def completar_roteiro(roteiro: Roteiro, trofeus: list) -> None:
+    """Saneia o texto, tira troféus que a IA inventou ou repetiu e põe numa etapa final os que ela esqueceu.
+    O roteiro é compartilhado: nada de link no texto e tudo com tamanho máximo (vide injeção vinda da web)."""
+    from app.schemas import Etapa, TrofeuNaEtapa
+
+    r = roteiro.resumo
+    r.tempo_estimado = _limpo(r.tempo_estimado, 40)
+    r.dicas = [d for d in (_limpo(d, 160) for d in r.dicas[:5]) if d]
+    roteiro.etapas = roteiro.etapas[:8]
+    for etapa in roteiro.etapas:
+        etapa.titulo = _limpo(etapa.titulo, 80) or "Etapa"
+        etapa.descricao = _limpo(etapa.descricao, 600) or ""
+        etapa.horas = _limpo(etapa.horas, 40)
+        etapa.onde = _limpo(etapa.onde, 80)
+        for t in etapa.trofeus:
+            t.como = _limpo(t.como, 300) or ""
+
+    por_id = {t.id: t for t in trofeus}
+    vistos: set[int] = set()
+    for etapa in roteiro.etapas:
+        etapa.trofeus = [t for t in etapa.trofeus if t.id in por_id and not (t.id in vistos or vistos.add(t.id))]
+    roteiro.etapas = [e for e in roteiro.etapas if e.trofeus]
+    faltando = [t for t in trofeus if t.id not in vistos]
+    if faltando:
+        roteiro.etapas.append(
+            Etapa(
+                numero=len(roteiro.etapas) + 1,
+                titulo="Outros troféus",
+                descricao="Troféus que o roteiro não encaixou nas etapas acima.",
+                trofeus=[TrofeuNaEtapa(id=t.id, como=t.descricao or "", perdivel=bool(getattr(t, "perdivel", False))) for t in faltando],
+            )
+        )
+    for i, etapa in enumerate(roteiro.etapas, start=1):
+        etapa.numero = i
+
+
+# Um roteiro pesquisado vale 30 dias; sem pesquisa (a OpenAI recusou a busca), 1 dia.
+VALIDADE_ROTEIRO = timedelta(days=30)
+VALIDADE_ROTEIRO_SEM_PESQUISA = timedelta(days=1)
 
 
 def roteiro_salvo(db: Session, jogo_id: str) -> Roteiro | None:
@@ -198,9 +252,33 @@ def roteiro_salvo(db: Session, jogo_id: str) -> Roteiro | None:
         return None
 
 
+def roteiro_vencido(db: Session, jogo_id: str) -> bool:
+    """Passou da validade? Quem pode usar a IA ganha um roteiro novo; os outros seguem vendo o salvo."""
+    linha = db.get(RoteiroSalvo, jogo_id)
+    if linha is None:
+        return True
+    try:
+        dados = json.loads(linha.dados)
+        gerado = datetime.fromisoformat(dados["gerado_em"])
+        validade = VALIDADE_ROTEIRO if dados.get("pesquisado") else VALIDADE_ROTEIRO_SEM_PESQUISA
+    except Exception:
+        return True
+    return agora() - gerado > validade
+
+
 def salvar_roteiro(db: Session, jogo_id: str, roteiro: Roteiro) -> None:
     linha = db.get(RoteiroSalvo, jogo_id)
-    dados = json.dumps({"versao": VERSAO_ROTEIRO, "roteiro": roteiro.model_dump(mode="json")}, ensure_ascii=False)
+    # Procedência junto: quando, se pesquisou e as fontes (para auditar e apagar se preciso).
+    dados = json.dumps(
+        {
+            "versao": VERSAO_ROTEIRO,
+            "gerado_em": agora().isoformat(),
+            "pesquisado": roteiro.pesquisado,
+            "fontes": [f.url for f in roteiro.fontes],
+            "roteiro": roteiro.model_dump(mode="json"),
+        },
+        ensure_ascii=False,
+    )
     if linha is None:
         db.add(RoteiroSalvo(jogo_id=jogo_id, dados=dados))
     else:

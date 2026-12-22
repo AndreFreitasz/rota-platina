@@ -50,7 +50,7 @@ export function politicaDeConteudo(apiOrigem: string): string {
     // O Next exportado usa scripts e estilos embutidos na página.
     "script-src 'self' 'unsafe-inline'",
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data: https://image.api.playstation.com https://*.playstation.net",
+    "img-src 'self' data: https://image.api.playstation.com https://*.playstation.net https://i.ytimg.com",
     "font-src 'self' data:",
     `connect-src 'self' ${apiOrigem}`,
     "media-src 'self'",

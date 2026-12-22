@@ -124,6 +124,43 @@ def contar(chave_base: str, janela_segundos: int, limite: int) -> bool:
     return bool(resultado and resultado[0])
 
 
+def reservar(chave: str, segundos: int) -> bool:
+    """Trava entre instâncias: True para quem pegou; False se outro já pegou e ainda vale."""
+    chave = chave[:200]
+    try:
+        with FabricaDeSessao() as db:
+            if db.get_bind().dialect.name == "postgresql":
+                from sqlalchemy.dialects.postgresql import insert
+            else:
+                from sqlalchemy.dialects.sqlite import insert
+            agora_ = agora()
+            comando = (
+                insert(CachePSN)
+                .values(chave=chave, valor="1", expira_em=agora_ + timedelta(seconds=segundos))
+                .on_conflict_do_update(
+                    index_elements=[CachePSN.chave],
+                    set_={"valor": "1", "expira_em": agora_ + timedelta(seconds=segundos)},
+                    where=CachePSN.expira_em < agora_,
+                )
+                .returning(CachePSN.chave)
+            )
+            pegou = db.execute(comando).scalar_one_or_none() is not None
+            db.commit()
+            return pegou
+    except Exception as erro:
+        _log.warning("trava indisponível: %s", type(erro).__name__)
+        return True  # sem banco não há como travar; o teto diário continua valendo
+
+
+def liberar(chave: str) -> None:
+    try:
+        with FabricaDeSessao() as db:
+            db.execute(delete(CachePSN).where(CachePSN.chave == chave[:200]))
+            db.commit()
+    except Exception as erro:
+        _log.warning("trava não liberada: %s", type(erro).__name__)
+
+
 def ler(chave: str) -> Any | None:
     """Só lê (memória ou banco), sem gerar."""
     chave = chave[:200]

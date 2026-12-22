@@ -1,5 +1,5 @@
 // Dados de exemplo, iguais aos do protótipo. Usados enquanto a API não estiver configurada.
-import type { EtapaRoteiro, Jogo, ProximoPasso, ResumoRoteiro } from "./tipos";
+import type { EtapaRoteiro, Fonte, Jogo, ProximoPasso, RespostaEspecialista, ResumoRoteiro, Video } from "./tipos";
 
 export const jogosExemplo: Jogo[] = [
   {
@@ -97,48 +97,78 @@ export const passosExemplo: ProximoPasso[] = [
   },
 ];
 
-export const resumoExemplo: ResumoRoteiro = { dificuldade: 4, tempo: "50–60 h", jogadas: 1, perdiveis: 2, online: false };
+export const resumoExemplo: ResumoRoteiro = {
+  dificuldade: 4,
+  tempo: "50–60 h",
+  jogadas: 1,
+  perdiveis: 2,
+  online: false,
+  dicas: [
+    "Faça a missão do ferreiro antes de abrir o portão norte: depois ela some.",
+    "Guarde um save manual antes da escolha de Halvar no capítulo 6.",
+    "Os cristais ficam marcados no mapa depois de comprar o Mapa do Cartógrafo.",
+  ],
+};
+
+export const fontesExemplo: Fonte[] = [{ titulo: "Guia de troféus (exemplo)", url: "https://example.com/guia-lamina-do-norte" }];
+export const videosExemplo: Video[] = [];
+
+export const respostaExemplo: RespostaEspecialista = {
+  resposta:
+    "A linha do ferreiro tem 3 partes e precisa terminar antes de você abrir o portão norte, no capítulo 4. Depois disso o ferreiro vai embora e o troféu Palavra do Ferreiro fica perdido até um novo jogo.",
+  passos: [
+    "Fale com Brann na forja da Vila do Gelo e aceite Aço Antigo.",
+    "Pegue os 3 lingotes na mina abandonada, a leste da vila: o terceiro fica atrás da parede rachada.",
+    "Volte à forja e aceite Lâmina Prometida; leve a espada ao santuário do lago.",
+    "Entregue a espada a Brann antes de abrir o portão norte.",
+  ],
+  onde: "Vila do Gelo e mina abandonada, capítulo 3",
+  tempo: "cerca de 1 h 30",
+  perdiveis: ["Se abrir o portão norte antes de terminar, a missão some."],
+  fontes: fontesExemplo,
+  videos: [],
+};
 
 export const roteiroExemplo: EtapaRoteiro[] = [
   {
-    numero: 1, titulo: "História principal", nivel: "bronze", feitos: 11, total: 14,
+    numero: 1, titulo: "História principal", nivel: "bronze", feitos: 11, total: 14, horas: "20–25 h", onde: "Capítulos 1 a 8",
     descricao: "Jogue a história no seu ritmo. Há 2 troféus perdíveis no caminho, e o guia avisa antes de cada ponto sem volta.",
     trofeus: [
-      { id: 1, nivel: "bronze", nome: "Primeiro Passo", descricao: "Termine o prólogo", conquistado: true },
-      { id: 2, nivel: "bronze", nome: "Ponte Atravessada", descricao: "Chegue ao fim da Ponte de Gelo", conquistado: true },
-      { id: 3, nivel: "ouro", nome: "Mão Firme", descricao: "Derrote o Guardião sem usar poções", conquistado: false },
-      { id: 4, nivel: "prata", nome: "Palavra do Ferreiro", descricao: "Faça a missão do ferreiro antes do portão", conquistado: false, perdivel: true },
-      { id: 5, nivel: "ouro", nome: "Sem Volta", descricao: "Escolha o destino de Halvar", conquistado: false, perdivel: true },
+      { id: 1, nivel: "bronze", nome: "Primeiro Passo", descricao: "Termine o prólogo", conquistado: true, como: "Sai sozinho ao terminar o prólogo, na Vila do Gelo." },
+      { id: 2, nivel: "bronze", nome: "Ponte Atravessada", descricao: "Chegue ao fim da Ponte de Gelo", conquistado: true, como: "História do capítulo 2: atravesse a ponte e fale com a sentinela." },
+      { id: 3, nivel: "ouro", nome: "Mão Firme", descricao: "Derrote o Guardião sem usar poções", conquistado: false, como: "Capítulo 4. Leve o escudo de carvalho e esquive para a esquerda no golpe de cima; tire as poções do atalho antes da luta." },
+      { id: 4, nivel: "prata", nome: "Palavra do Ferreiro", descricao: "Faça a missão do ferreiro antes do portão", conquistado: false, perdivel: true, como: "Fale com Brann na forja (capítulo 3), pegue os 3 lingotes na mina a leste e entregue a espada antes de abrir o portão norte." },
+      { id: 5, nivel: "ouro", nome: "Sem Volta", descricao: "Escolha o destino de Halvar", conquistado: false, perdivel: true, como: "No fim do capítulo 6, escolha poupar Halvar. Faça um save manual antes: a outra escolha não dá o troféu." },
     ],
   },
   {
-    numero: 2, titulo: "Missões secundárias", nivel: "prata", feitos: 5, total: 9,
+    numero: 2, titulo: "Missões secundárias", nivel: "prata", feitos: 5, total: 9, horas: "10–12 h", onde: "Vilarejos do vale",
     descricao: "Com a história terminada, volte aos vilarejos. Todos os pedidos continuam disponíveis depois do final.",
     trofeus: [
-      { id: 6, nivel: "prata", nome: "Amigo do Vilarejo", descricao: "Ajude 10 moradores", conquistado: false, progresso: "7/10" },
-      { id: 7, nivel: "prata", nome: "Caçador de Lendas", descricao: "Derrote as 3 feras lendárias", conquistado: false, progresso: "1/3" },
+      { id: 6, nivel: "prata", nome: "Amigo do Vilarejo", descricao: "Ajude 10 moradores", conquistado: false, progresso: "7/10", como: "Os pedidos ficam no quadro de cada vilarejo. Os 3 que faltam estão em Pedra Alta, depois do capítulo 5." },
+      { id: 7, nivel: "prata", nome: "Caçador de Lendas", descricao: "Derrote as 3 feras lendárias", conquistado: false, progresso: "1/3", como: "As feras aparecem à noite no lago, na floresta e nas ruínas. Leve resistência a gelo para a do lago." },
     ],
   },
   {
-    numero: 3, titulo: "Colecionáveis", nivel: "ouro", feitos: 7, total: 10,
+    numero: 3, titulo: "Colecionáveis", nivel: "ouro", feitos: 7, total: 10, horas: "6–8 h", onde: "Mundo aberto",
     descricao: "Mapa liberado? Hora de pegar o que ficou para trás. O guia marca cada item no mapa.",
     trofeus: [
-      { id: 8, nivel: "prata", nome: "Colecionador do Gelo", descricao: "Encontre os 24 cristais", conquistado: false, progresso: "22/24" },
-      { id: 9, nivel: "bronze", nome: "Bestiário", descricao: "Registre 40 criaturas", conquistado: false, progresso: "31/40" },
+      { id: 8, nivel: "prata", nome: "Colecionador do Gelo", descricao: "Encontre os 24 cristais", conquistado: false, progresso: "22/24", como: "Compre o Mapa do Cartógrafo para marcar os cristais. Os 2 últimos costumam ser os da caverna atrás da cachoeira." },
+      { id: 9, nivel: "bronze", nome: "Bestiário", descricao: "Registre 40 criaturas", conquistado: false, progresso: "31/40", como: "Use a luneta em cada criatura. As noturnas só aparecem depois das 20 h no relógio do jogo." },
     ],
   },
   {
-    numero: 4, titulo: "Limpeza e troféus diversos", nivel: "ouro", feitos: 9, total: 11,
+    numero: 4, titulo: "Limpeza e troféus diversos", nivel: "ouro", feitos: 9, total: 11, horas: "3 h", onde: "Qualquer momento",
     descricao: "Troféus de uma tarefa só. Muitos saem naturalmente enquanto você joga.",
     trofeus: [
-      { id: 10, nivel: "bronze", nome: "Lâmina Afiada", descricao: "Melhore uma arma ao máximo", conquistado: true },
-      { id: 11, nivel: "prata", nome: "Mestre Ferreiro", descricao: "Forje uma arma lendária", conquistado: false },
+      { id: 10, nivel: "bronze", nome: "Lâmina Afiada", descricao: "Melhore uma arma ao máximo", conquistado: true, como: "Leve qualquer arma ao nível 5 na forja." },
+      { id: 11, nivel: "prata", nome: "Mestre Ferreiro", descricao: "Forje uma arma lendária", conquistado: false, como: "Precisa de 3 escamas de fera lendária: guarde as que caírem na etapa 2." },
     ],
   },
   {
-    numero: 5, titulo: "Platina", nivel: "platina", feitos: 0, total: 1,
+    numero: 5, titulo: "Platina", nivel: "platina", feitos: 0, total: 1, horas: "—", onde: "Automático",
     descricao: "Tudo feito? A platina aparece sozinha. Hora de comemorar.",
-    trofeus: [{ id: 0, nivel: "platina", nome: "Senhor do Norte", descricao: "Conquiste todos os troféus", conquistado: false }],
+    trofeus: [{ id: 0, nivel: "platina", nome: "Senhor do Norte", descricao: "Conquiste todos os troféus", conquistado: false, como: "Aparece sozinha quando os outros estiverem feitos." }],
   },
 ];
 

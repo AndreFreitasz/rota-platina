@@ -102,3 +102,49 @@ describe("página do guia (/jogo/), modo demonstração", () => {
     expect(screen.queryByText(/Fora da sua biblioteca/)).toBeNull();
   });
 });
+
+describe("página do guia: pergunta ao Especialista (modo demonstração)", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    sessionStorage.clear();
+    reduzirMovimento(true);
+  });
+
+  it("Perguntar usa a pesquisa do Especialista e mostra a resposta com passos", async () => {
+    abrir("id=NPWR99999_00");
+    const campo = await screen.findByLabelText("Sua dúvida");
+    fireEvent.change(campo, { target: { value: "O que falta para terminar a missão do ferreiro?" } });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: /Perguntar/ }));
+    });
+    expect(await screen.findByText("Passo a passo")).toBeInTheDocument();
+    expect(screen.getByText(/Fale com Brann na forja/)).toBeInTheDocument();
+    expect(screen.getByText("Vila do Gelo e mina abandonada, capítulo 3")).toBeInTheDocument();
+    expect(screen.getByText(/^Resposta pronta\./)).toBeInTheDocument();
+  });
+
+  it("jogo fora da biblioteca também tem o Especialista", async () => {
+    abrir("titulo=PPSA99996");
+    expect(await screen.findByLabelText("Sua dúvida")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Perguntar/ })).toBeDisabled();
+  });
+
+  it("fora da biblioteca o roteiro só é montado no botão (gasta 1 dos roteiros do dia)", async () => {
+    abrir("titulo=PPSA99996");
+    const botao = await screen.findByRole("button", { name: "Montar o roteiro" });
+    expect(screen.getByText(/Usa 1 dos 5 roteiros novos de hoje/)).toBeInTheDocument();
+    expect(screen.queryByText("História principal")).toBeNull();
+    await act(async () => {
+      fireEvent.click(botao);
+    });
+    expect(await screen.findByText("História principal")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ver o roteiro completo" })).toBeInTheDocument();
+  });
+
+  it("aba Roteiro mostra o painel e o filtro no modo demonstração", async () => {
+    abrir("id=NPWR99999_00");
+    fireEvent.click(await screen.findByRole("tab", { name: "Roteiro" }));
+    expect(await screen.findByRole("meter", { name: /Dificuldade 4 de 10/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Faltam/ })).toHaveAttribute("aria-pressed", "true");
+  });
+});

@@ -111,6 +111,30 @@ export interface Trofeu {
   icone?: string | null;
   raridade?: number | null;
   conquistado_em?: string | null;
+  // Do roteiro da IA: como conquistar, em passos curtos e escritos do zero.
+  como?: string | null;
+}
+
+// Links que a IA achou na busca da web (a API só deixa passar o que veio da busca de verdade).
+export interface Fonte {
+  titulo: string;
+  url: string;
+}
+
+export interface Video {
+  titulo: string;
+  url: string;
+  youtube_id: string;
+}
+
+export interface RespostaEspecialista {
+  resposta: string;
+  passos: string[];
+  onde?: string | null;
+  tempo?: string | null;
+  perdiveis: string[];
+  fontes: Fonte[];
+  videos: Video[];
 }
 
 export interface ProximoPasso {
@@ -128,6 +152,8 @@ export interface EtapaRoteiro {
   feitos: number;
   total: number;
   trofeus: Trofeu[];
+  horas?: string | null; // ex.: "8–10 h"
+  onde?: string | null; // ex.: "Capítulos 3 a 5, região do porto"
 }
 
 export interface ResumoRoteiro {
@@ -136,6 +162,14 @@ export interface ResumoRoteiro {
   jogadas: number;
   perdiveis: number;
   online: boolean;
+  dicas?: string[];
+}
+
+export interface RoteiroCompleto {
+  resumo: ResumoRoteiro;
+  etapas: EtapaRoteiro[];
+  fontes: Fonte[];
+  videos: Video[];
 }
 
 export interface Usuario {

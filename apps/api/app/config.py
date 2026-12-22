@@ -18,9 +18,9 @@ class Settings(BaseSettings):
     ia_provedor: Literal["auto", "openai", "anthropic"] = "auto"
     openai_api_key: SecretStr | None = None
     openai_modelo: str = "gpt-5.6-luna"
-    # Nos modelos de raciocínio, o Chat Completions recusa ferramentas com o raciocínio padrão ligado
-    # (erro 400). "none" desliga o raciocínio: resposta mais rápida e mais barata, no formato da ferramenta.
-    openai_raciocinio: str = "none"
+    # Esforço de raciocínio na API Responses ("none", "low", "medium"). "low": respostas mais pensadas
+    # sem demorar demais (a pesquisa na web já leva tempo).
+    openai_raciocinio: str = "low"
     anthropic_api_key: SecretStr | None = None
     claude_model: str = "claude-sonnet-5-5"
 
@@ -49,6 +49,16 @@ class Settings(BaseSettings):
     # Quem pode usar a IA (e gastar a chave). Vazio = os mesmos e-mails do cadastro fechado.
     # Se os dois estiverem vazios, qualquer conta usa. Assim, abrir o cadastro não abre a IA sem querer.
     ia_emails: Annotated[list[str], NoDecode] = Field(default_factory=list)
+    # Onde a IA pode pesquisar: sites de troféus, guias, wikis, Reddit e YouTube (menos link ruim e menos
+    # injeção de prompt vinda de páginas aleatórias). Vazio = qualquer site.
+    ia_dominios: Annotated[list[str], NoDecode] = Field(
+        default_factory=lambda: [
+            "psnprofiles.com", "powerpyx.com", "playstationtrophies.org", "truetrophies.com", "exophase.com",
+            "fextralife.com", "fandom.com", "gamefaqs.gamespot.com", "ign.com", "reddit.com", "youtube.com", "youtu.be",
+        ]
+    )
+    # Roteiros novos (com pesquisa) por conta e por dia: o roteiro salvo de outro jogador não conta.
+    limite_roteiros_novos_por_dia: int = 5
 
     limite_padrao: str = "60/minute"
     limite_entrar: str = "5/minute;30/hour"
@@ -63,6 +73,13 @@ class Settings(BaseSettings):
 
     # Por quanto tempo guardar respostas da PSN, para não repetir chamadas.
     cache_segundos: int = 600
+
+    @field_validator("ia_dominios", mode="before")
+    @classmethod
+    def _lista_de_dominios(cls, valor: object) -> object:
+        if isinstance(valor, str):
+            return [d.strip().lower() for d in valor.split(",") if d.strip()]
+        return valor
 
     @field_validator("cadastro_emails", "ia_emails", mode="before")
     @classmethod

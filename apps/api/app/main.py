@@ -1,3 +1,4 @@
+import time
 from contextlib import asynccontextmanager
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
@@ -17,26 +18,28 @@ from app.schemas import (
     MetaJogo,
     OpcaoImagem,
     OpcoesPerfil,
-    PedidoPerfil,
-    Platina,
-    Platinas,
-    ResultadoBusca,
-    Resumo,
-    TituloId,
     PedidoCadastro,
     PedidoConectarPSN,
     PedidoEntrar,
     PedidoExcluirConta,
+    PedidoPerfil,
+    PedidoPergunta,
     PedidoProximoPasso,
     PedidoRoteiro,
     Plataforma,
+    Platina,
+    Platinas,
     ProximoPasso,
+    RespostaEspecialista,
+    ResultadoBusca,
+    Resumo,
     Roteiro,
     SessaoCriada,
+    TituloId,
     Trofeu,
     Usuario,
 )
-from app.services import contas, metadados
+from app.services import cache, contas, metadados
 from app.services.tema import url_de_imagem_permitida
 from app.services.especialista import Especialista, IAIndisponivel
 from app.services.psn import (
@@ -96,7 +99,11 @@ _provedor = criar_provedor(
 def _criar_especialista() -> Especialista:
     if settings.provedor_ia == "openai":
         return Especialista(
-            "openai", settings.openai_api_key.get_secret_value(), settings.openai_modelo, settings.openai_raciocinio or None
+            "openai",
+            settings.openai_api_key.get_secret_value(),
+            settings.openai_modelo,
+            settings.openai_raciocinio or None,
+            settings.ia_dominios,
         )
     if settings.provedor_ia == "anthropic":
         return Especialista("anthropic", settings.anthropic_api_key.get_secret_value(), settings.claude_model)
@@ -137,6 +144,23 @@ def sessao_atual(
 
 def usuario_atual(sessao: tuple[UsuarioDB, SessaoDB] = Depends(sessao_atual)) -> UsuarioDB:
     return sessao[0]
+
+
+# A Vercel corta a função em 300 s. A IA recebe o que sobrou depois da PSN, com folga para responder.
+LIMITE_DA_FUNCAO = 285
+PRAZO_MINIMO_DA_IA = 60
+
+
+def _prazo_da_ia(inicio: float) -> float:
+    restante = LIMITE_DA_FUNCAO - (time.monotonic() - inicio)
+    if restante < PRAZO_MINIMO_DA_IA:  # antes de gastar a cota: melhor pedir para tentar de novo
+        raise HTTPException(status.HTTP_503_SERVICE_UNAVAILABLE, "A PSN demorou para responder. Tente de novo em instantes.")
+    return restante
+
+
+def _pode_usar_ia(usuario: UsuarioDB) -> bool:
+    liberados = settings.emails_com_ia
+    return not liberados or usuario.email in liberados
 
 
 def _conferir_ia(usuario: UsuarioDB, db: Session) -> None:
@@ -378,7 +402,29 @@ async def proximo_passo(
     _conferir_ia(usuario, db)
     jogo, trofeus = await _jogo_e_trofeus(db, psn, online_id, pedido.jogo_id)
     _gastar_cota(usuario, db)
-    return await ia.proximo_passo(jogo, trofeus, pedido.capitulo, pedido.pergunta, pedido.feitos)
+    roteiro = metadados.roteiro_salvo(db, pedido.jogo_id)  # contexto pesquisado, sem custo extra
+    return await ia.proximo_passo(jogo, trofeus, pedido.capitulo, pedido.pergunta, pedido.feitos, roteiro)
+
+
+@app.post("/guia/pergunta", response_model=RespostaEspecialista)
+@limiter.limit(settings.limite_ia)
+async def pergunta_ao_especialista(
+    request: Request,
+    pedido: PedidoPergunta,
+    usuario: UsuarioDB = Depends(usuario_atual),
+    db: Session = Depends(banco),
+    online_id: str = Depends(psn_da_conta),
+    psn: ProvedorPSN = Depends(provedor),
+    ia: Especialista = Depends(especialista),
+):
+    """Dúvida livre do jogador: a IA pesquisa em guias e no YouTube e responde em detalhe, com fontes."""
+    inicio = time.monotonic()
+    _conferir_ia(usuario, db)
+    jogo, trofeus = await _jogo_e_trofeus(db, psn, online_id, pedido.jogo_id)
+    prazo = _prazo_da_ia(inicio)
+    _gastar_cota(usuario, db)
+    roteiro = metadados.roteiro_salvo(db, pedido.jogo_id)
+    return await ia.perguntar(jogo, trofeus, pedido.pergunta, pedido.capitulo, roteiro, prazo)
 
 
 @app.post("/guia/roteiro", response_model=Roteiro)
@@ -392,19 +438,32 @@ async def roteiro(
     psn: ProvedorPSN = Depends(provedor),
     ia: Especialista = Depends(especialista),
 ):
+    inicio = time.monotonic()
     # O roteiro é o mesmo para todos: gerado uma vez por jogo e guardado (rápido e sem gastar a IA de novo).
+    # Vencido (30 dias), só quem pode usar a IA monta um novo; os outros seguem vendo o salvo.
     salvo = metadados.roteiro_salvo(db, pedido.jogo_id)
-    if salvo is not None:
+    if salvo is not None and (not metadados.roteiro_vencido(db, pedido.jogo_id) or not _pode_usar_ia(usuario)):
         return salvo
     _conferir_ia(usuario, db)
-    jogo, trofeus = await _jogo_e_trofeus(db, psn, online_id, pedido.jogo_id)
-    _gastar_cota(usuario, db)
-    novo = await ia.roteiro(jogo, trofeus)
-    ids = {t.id for t in trofeus}
-    for etapa in novo.etapas:  # a IA às vezes cita troféus que não existem: ficam de fora
-        etapa.trofeus = [t for t in etapa.trofeus if t in ids]
-    metadados.salvar_roteiro(db, pedido.jogo_id, novo)
-    return novo
+    trava = f"gerando-roteiro:{pedido.jogo_id}"
+    if not cache.reservar(trava, 300):
+        raise HTTPException(status.HTTP_409_CONFLICT, "O roteiro deste jogo já está sendo montado. Abra de novo em alguns minutos.")
+    try:
+        # Roteiro novo pesquisa na web (o mais caro): teto diário por conta. O salvo não conta.
+        if not cache.contar(f"roteiro-novo:{usuario.id}", 86400, settings.limite_roteiros_novos_por_dia):
+            raise HTTPException(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                f"Você já montou {settings.limite_roteiros_novos_por_dia} roteiros novos hoje. Os já montados continuam abrindo.",
+            )
+        jogo, trofeus = await _jogo_e_trofeus(db, psn, online_id, pedido.jogo_id)
+        prazo = _prazo_da_ia(inicio)
+        _gastar_cota(usuario, db)
+        novo = await ia.roteiro(jogo, trofeus, prazo)
+        metadados.completar_roteiro(novo, trofeus)
+        metadados.salvar_roteiro(db, pedido.jogo_id, novo)
+        return novo
+    finally:
+        cache.liberar(trava)
 
 
 # ---------- Metadados, busca, perfil e progresso ----------

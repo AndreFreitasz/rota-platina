@@ -3,13 +3,16 @@
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 
 import { AnelProgresso } from "@/components/AnelProgresso";
 import { Capa } from "@/components/Capa";
-import { Especialista } from "@/components/Especialista";
+import { falaDaResposta } from "@/components/CartaoResposta";
+import { Especialista, useConversa } from "@/components/Especialista";
+import { EsperaPesquisa } from "@/components/EsperaPesquisa";
 import { Roteiro } from "@/components/Roteiro";
 import {
+  ErroDaApi,
   buscarJogoPeloTitulo,
   buscarJogos,
   buscarMeta,
@@ -17,12 +20,13 @@ import {
   buscarRoteiro,
   marcarPassoFeito,
   passoGuardado,
+  perguntarAoEspecialista,
   usandoExemplo,
 } from "@/lib/api";
 import { curva, duracao, mola } from "@/lib/movimento";
 import { estiloDoTema, imagemPSN } from "@/lib/temas";
 import { useVoz } from "@/lib/useVoz";
-import type { EtapaRoteiro, Jogo, JogoDetalhe, MetaJogo, ProximoPasso, ResumoRoteiro, Trofeu } from "@/lib/tipos";
+import type { Jogo, JogoDetalhe, MetaJogo, ProximoPasso, RoteiroCompleto, Trofeu } from "@/lib/tipos";
 
 type Aba = "agora" | "roteiro";
 
@@ -38,10 +42,17 @@ function GuiaDaBiblioteca({ id }: { id: string | null }) {
   const [erroJogos, setErroJogos] = useState<string | null>(null);
 
   useEffect(() => {
-    buscarJogos().then(setJogos).catch((e: Error) => setErroJogos(e.message));
+    buscarJogos()
+      .then(setJogos)
+      .catch((e: Error) => setErroJogos(e.message));
   }, []);
 
-  if (erroJogos) return <p className="aviso" role="alert">{erroJogos}</p>;
+  if (erroJogos)
+    return (
+      <p className="aviso-erro" role="alert">
+        {erroJogos}
+      </p>
+    );
   if (!jogos) return <div className="cartao cartao--carregando" aria-busy="true" aria-label="Carregando o guia" />;
   // Com id, abre exatamente esse jogo (nunca outro no lugar). Sem id, o jogo mais recente.
   const jogo = id ? jogos.find((j) => j.id === id) : jogos[0];
@@ -52,7 +63,9 @@ function GuiaDaBiblioteca({ id }: { id: string | null }) {
         <p className="discreto">
           {id ? "Procure pelo nome para abrir o guia dele." : "Assim que você ganhar troféus num jogo, o guia dele aparece aqui. Ou busque qualquer jogo."}
         </p>
-        <Link href="/buscar/" className="botao">Buscar um jogo</Link>
+        <Link href="/buscar/" className="botao">
+          Buscar um jogo
+        </Link>
       </div>
     );
   }
@@ -64,7 +77,9 @@ function GuiaPeloTitulo({ titulo }: { titulo: string }) {
   const [erro, setErro] = useState<string | null>(null);
 
   useEffect(() => {
-    buscarJogoPeloTitulo(titulo).then(setDetalhe).catch((e: Error) => setErro(e.message));
+    buscarJogoPeloTitulo(titulo)
+      .then(setDetalhe)
+      .catch((e: Error) => setErro(e.message));
   }, [titulo]);
 
   if (erro) {
@@ -72,12 +87,16 @@ function GuiaPeloTitulo({ titulo }: { titulo: string }) {
       <div className="cartao vazio">
         <h2>Não deu para abrir esse jogo</h2>
         <p className="discreto">{erro}</p>
-        <Link href="/buscar/" className="botao">Buscar outro jogo</Link>
+        <Link href="/buscar/" className="botao">
+          Buscar outro jogo
+        </Link>
       </div>
     );
   }
   if (!detalhe) return <div className="cartao cartao--carregando" aria-busy="true" aria-label="Buscando o jogo na PSN" />;
-  return <GuiaDoJogo key={detalhe.jogo.id} jogo={detalhe.jogo} metaInicial={detalhe.meta} trofeus={detalhe.trofeus} foraDaBiblioteca={!detalhe.na_biblioteca} />;
+  return (
+    <GuiaDoJogo key={detalhe.jogo.id} jogo={detalhe.jogo} metaInicial={detalhe.meta} trofeus={detalhe.trofeus} foraDaBiblioteca={!detalhe.na_biblioteca} />
+  );
 }
 
 function metaDoJogo(jogo: Jogo): MetaJogo | null {
@@ -113,17 +132,29 @@ function GuiaDoJogo({
   const [passo, setPasso] = useState<ProximoPasso | null>(() => passoGuardado(jogo.id));
   const [pensando, setPensando] = useState(false);
   const [erroPasso, setErroPasso] = useState<string | null>(null);
-  const [resposta, setResposta] = useState<string | null>(null);
   const reduzir = useReducedMotion();
   const voz = useVoz();
 
-  const [roteiro, setRoteiro] = useState<{ resumo: ResumoRoteiro; etapas: EtapaRoteiro[] } | null>(null);
-  const [erroRoteiro, setErroRoteiro] = useState<string | null>(null);
+  // Especialista: histórico da sessão (mais recente primeiro), a pergunta em pesquisa e o último erro.
+  const conversa = useConversa(jogo.id);
+  const [pendente, setPendente] = useState<{ pergunta: string; desde: number } | null>(null);
+  const [falha, setFalha] = useState<{ pergunta: string; porVoz: boolean; mensagem: string } | null>(null);
+  const perguntando = useRef(false);
+
+  const [roteiro, setRoteiro] = useState<RoteiroCompleto | null>(null);
+  const [erroRoteiro, setErroRoteiro] = useState<ErroRoteiro | null>(null);
+  // Fora da biblioteca o roteiro só é montado quando a pessoa pede (gasta 1 dos roteiros novos do dia).
+  const [roteiroPedido, setRoteiroPedido] = useState(!foraDaBiblioteca);
+  const [roteiroDesde, setRoteiroDesde] = useState<number | null>(null);
+  // Trava: trocar de aba durante a montagem (vários minutos) não dispara outro pedido.
+  const buscandoRoteiro = useRef(false);
 
   // Arte e tema do jogo: chegam com a lista; se ainda não, buscamos uma vez.
   useEffect(() => {
     if (meta?.tema && meta.tema !== "padrao") return;
-    buscarMeta(jogo.id).then(setMeta).catch(() => undefined);
+    buscarMeta(jogo.id)
+      .then(setMeta)
+      .catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só ao abrir o jogo
   }, [jogo.id]);
 
@@ -144,28 +175,63 @@ function GuiaDoJogo({
     };
   }, [jogo.id, capitulo, versao, foraDaBiblioteca]);
 
-  // O roteiro é pedido só quando a aba abre pela primeira vez (depois fica guardado no servidor).
+  // O roteiro é pedido uma vez: na biblioteca, quando a aba Roteiro abre; fora dela, no botão
+  // "Montar o roteiro". Depois fica guardado no servidor e volta na hora.
   useEffect(() => {
-    if ((aba !== "roteiro" && !foraDaBiblioteca) || roteiro || erroRoteiro) return;
-    buscarRoteiro(jogo.id, trofeus).then(setRoteiro).catch((e: Error) => setErroRoteiro(e.message));
-  }, [aba, jogo.id, roteiro, erroRoteiro, trofeus, foraDaBiblioteca]);
+    const quer = foraDaBiblioteca ? roteiroPedido : aba === "roteiro";
+    if (!quer || roteiro || erroRoteiro || buscandoRoteiro.current) return;
+    buscandoRoteiro.current = true;
+    setRoteiroDesde(Date.now());
+    buscarRoteiro(jogo.id, trofeus)
+      .then(setRoteiro)
+      .catch((e: Error) => setErroRoteiro({ mensagem: e.message, status: e instanceof ErroDaApi ? e.status : 0 }))
+      .finally(() => {
+        buscandoRoteiro.current = false;
+      });
+  }, [aba, jogo.id, roteiro, erroRoteiro, trofeus, foraDaBiblioteca, roteiroPedido]);
 
   function marcarFeito() {
     if (passo) marcarPassoFeito(jogo.id, passo.titulo);
-    setResposta(null);
     setVersao((v) => v + 1);
   }
 
+  // Pergunta livre: a API pesquisa em guias e no YouTube (20 s a 2 min). Uma por vez.
   async function perguntar(texto: string, porVoz: boolean) {
+    if (perguntando.current) return;
+    perguntando.current = true;
+    setPendente({ pergunta: texto, desde: Date.now() });
+    setFalha(null);
     try {
-      const r = await buscarProximoPasso({ jogoId: jogo.id, capitulo, pergunta: texto });
-      const fala = `${r.titulo}. ${r.detalhe}`;
-      setResposta(fala);
-      if (porVoz) voz.falar(fala);
+      const r = await perguntarAoEspecialista({ jogoId: jogo.id, pergunta: texto, capitulo });
+      conversa.adicionar(texto, r);
+      if (porVoz) voz.falar(falaDaResposta(r));
     } catch (e) {
-      setResposta((e as Error).message);
+      setFalha({ pergunta: texto, porVoz, mensagem: (e as Error).message });
+    } finally {
+      perguntando.current = false;
+      setPendente(null);
     }
   }
+
+  const esperaRoteiro = (
+    <EsperaPesquisa
+      titulo="Pesquisando guias e montando o roteiro até a platina…"
+      detalhe="Na primeira vez leva de 1 a 3 min. Depois o roteiro fica guardado e abre na hora."
+      desde={roteiroDesde}
+    />
+  );
+  const montarRoteiro = (
+    <article className="cartao passo">
+      <small className="rotulo">Por onde começar</small>
+      <h2>Monte o roteiro até a platina</h2>
+      <p>O Especialista pesquisa guias e vídeos e separa os troféus em etapas, com o que fazer em cada um.</p>
+      <button type="button" className="botao botao--claro" onClick={() => setRoteiroPedido(true)}>
+        Montar o roteiro
+      </button>
+      <p className="discreto">Usa 1 dos 5 roteiros novos de hoje. Se este jogo já tiver roteiro, ele abre na hora, sem gastar nada.</p>
+    </article>
+  );
+  const falhaRoteiro = erroRoteiro && <AvisoRoteiro erro={erroRoteiro} aoTentar={() => setErroRoteiro(null)} />;
 
   const feitos = jogo.conquistados.bronze + jogo.conquistados.prata + jogo.conquistados.ouro + jogo.conquistados.platina;
   const total = jogo.total.bronze + jogo.total.prata + jogo.total.ouro + jogo.total.platina || trofeus?.length || 0;
@@ -228,88 +294,121 @@ function GuiaDoJogo({
         >
           {aba === "agora" ? (
             <div className="guia__agora">
-              {/* A rota andando: o passo feito sai pela esquerda e o próximo chega pela direita. */}
-              {foraDaBiblioteca && (
-                <article className="cartao passo">
-                  <small className="rotulo">Por onde começar</small>
-                  <h2>{roteiro?.etapas[0]?.titulo ?? (erroRoteiro ? "Roteiro indisponível agora" : "Montando o roteiro…")}</h2>
-                  {roteiro?.etapas[0] && <p>{roteiro.etapas[0].descricao}</p>}
-                  {erroRoteiro && <p>{erroRoteiro}</p>}
-                  <button type="button" className="botao botao--claro" onClick={() => setAba("roteiro")}>
-                    Ver o roteiro completo
-                  </button>
-                </article>
-              )}
-              <AnimatePresence mode="wait" initial={false}>
-                {foraDaBiblioteca ? null : pensando ? (
-                  <motion.div
-                    key="pensando"
-                    className="cartao cartao--carregando passo--pensando"
-                    aria-busy="true"
-                    initial={reduzir ? false : { opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={reduzir ? undefined : { opacity: 0 }}
-                    transition={{ duration: reduzir ? 0 : duracao.micro, ease: curva.saida }}
-                  >
-                    <span className="discreto">O Especialista está montando seu próximo passo…</span>
-                  </motion.div>
-                ) : passo ? (
-                  <motion.article
-                    key={passo.titulo}
-                    className="cartao passo"
-                    initial={reduzir ? false : { opacity: 0, x: 24 }}
-                    animate={{ opacity: 1, x: 0 }}
-                    exit={reduzir ? undefined : { opacity: 0, x: -24 }}
-                    transition={{ duration: reduzir ? 0 : duracao.transicao, ease: curva.saida }}
-                  >
-                    <small className="rotulo">Próximo passo</small>
-                    <h2>{passo.titulo}</h2>
-                    <p>{passo.detalhe}</p>
-                    <motion.button
-                      type="button"
-                      className="botao botao--claro"
-                      whileTap={reduzir ? undefined : { scale: 0.97 }}
-                      transition={{ duration: duracao.micro }}
-                      onClick={marcarFeito}
+              {/* No desktop, o próximo passo fica fixo à esquerda enquanto a resposta do Especialista rola à direita. */}
+              <div className="guia__passo">
+                {/* A rota andando: o passo feito sai pela esquerda e o próximo chega pela direita. */}
+                {foraDaBiblioteca &&
+                  (roteiro ? (
+                    <article className="cartao passo">
+                      <small className="rotulo">Por onde começar</small>
+                      <h2>{roteiro.etapas[0]?.titulo ?? "Roteiro pronto"}</h2>
+                      {roteiro.etapas[0] && <p>{roteiro.etapas[0].descricao}</p>}
+                      <button type="button" className="botao botao--claro" onClick={() => setAba("roteiro")}>
+                        Ver o roteiro completo
+                      </button>
+                    </article>
+                  ) : erroRoteiro ? (
+                    falhaRoteiro
+                  ) : roteiroPedido ? (
+                    esperaRoteiro
+                  ) : (
+                    montarRoteiro
+                  ))}
+                <AnimatePresence mode="wait" initial={false}>
+                  {foraDaBiblioteca ? null : pensando ? (
+                    <motion.div
+                      key="pensando"
+                      className="cartao cartao--carregando passo--pensando"
+                      aria-busy="true"
+                      initial={reduzir ? false : { opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      exit={reduzir ? undefined : { opacity: 0 }}
+                      transition={{ duration: reduzir ? 0 : duracao.micro, ease: curva.saida }}
                     >
-                      Marcar como feito
-                    </motion.button>
-                  </motion.article>
-                ) : null}
-              </AnimatePresence>
-              {erroPasso && !pensando && !foraDaBiblioteca && (
-                <div className="aviso aviso--acao" role="alert">
-                  <span>{erroPasso}</span>
-                  <button type="button" className="link-botao" onClick={() => setVersao((v) => v + 1)}>Tentar de novo</button>
-                </div>
-              )}
-              {!pensando &&
-                passo?.pontos_de_atencao.map((p) => (
-                  <p key={p} className="perdivel" role="note">
-                    <strong>Atenção</strong> {p}
-                  </p>
-                ))}
+                      <span className="discreto">O Especialista está montando seu próximo passo…</span>
+                    </motion.div>
+                  ) : passo ? (
+                    <motion.article
+                      key={passo.titulo}
+                      className="cartao passo"
+                      initial={reduzir ? false : { opacity: 0, x: 24 }}
+                      animate={{ opacity: 1, x: 0 }}
+                      exit={reduzir ? undefined : { opacity: 0, x: -24 }}
+                      transition={{ duration: reduzir ? 0 : duracao.transicao, ease: curva.saida }}
+                    >
+                      <small className="rotulo">Próximo passo</small>
+                      <h2>{passo.titulo}</h2>
+                      <p>{passo.detalhe}</p>
+                      <motion.button
+                        type="button"
+                        className="botao botao--claro"
+                        whileTap={reduzir ? undefined : { scale: 0.97 }}
+                        transition={{ duration: duracao.micro }}
+                        onClick={marcarFeito}
+                      >
+                        Marcar como feito
+                      </motion.button>
+                    </motion.article>
+                  ) : null}
+                </AnimatePresence>
+                {erroPasso && !pensando && !foraDaBiblioteca && (
+                  <div className="aviso aviso--acao" role="alert">
+                    <span>{erroPasso}</span>
+                    <button type="button" className="link-botao" onClick={() => setVersao((v) => v + 1)}>
+                      Tentar de novo
+                    </button>
+                  </div>
+                )}
+                {!pensando &&
+                  passo?.pontos_de_atencao.map((p) => (
+                    <p key={p} className="perdivel" role="note">
+                      <strong>Atenção</strong> {p}
+                    </p>
+                  ))}
+              </div>
               <Especialista
                 pergunta={capitulo || foraDaBiblioteca ? null : passo?.pergunta}
-                resposta={resposta}
                 aoEscolherCapitulo={setCapitulo}
                 aoPerguntar={perguntar}
+                conversa={conversa.itens}
+                pendente={pendente?.pergunta ?? null}
+                pendenteDesde={pendente?.desde ?? null}
+                erro={falha?.mensagem ?? null}
+                aoTentarDeNovo={falha ? () => perguntar(falha.pergunta, falha.porVoz) : undefined}
               />
             </div>
           ) : roteiro ? (
-            <Roteiro resumo={roteiro.resumo} etapas={roteiro.etapas} />
+            <Roteiro resumo={roteiro.resumo} etapas={roteiro.etapas} fontes={roteiro.fontes} videos={roteiro.videos} />
           ) : erroRoteiro ? (
-            <div className="aviso aviso--acao" role="alert">
-              <span>{erroRoteiro}</span>
-              <button type="button" className="link-botao" onClick={() => setErroRoteiro(null)}>Tentar de novo</button>
-            </div>
+            falhaRoteiro
+          ) : roteiroPedido ? (
+            esperaRoteiro
           ) : (
-            <div className="cartao cartao--carregando" aria-busy="true">
-              <span className="discreto">Montando o roteiro até a platina. Na primeira vez leva até um minuto…</span>
-            </div>
+            montarRoteiro
           )}
         </motion.div>
       </AnimatePresence>
+    </div>
+  );
+}
+
+interface ErroRoteiro {
+  mensagem: string;
+  status: number;
+}
+
+// 409: o roteiro já está sendo montado (por este ou outro pedido); vale tentar de novo daqui a pouco.
+// 429: acabaram os roteiros novos de hoje; tentar de novo não adianta, então o botão some.
+function AvisoRoteiro({ erro, aoTentar }: { erro: ErroRoteiro; aoTentar: () => void }) {
+  const informativo = erro.status === 409 || erro.status === 429;
+  return (
+    <div className={informativo ? "aviso-neutro" : "aviso-erro"} role="alert">
+      <span>{erro.mensagem}</span>
+      {erro.status !== 429 && (
+        <button type="button" className="botao botao--secundario" onClick={aoTentar}>
+          Tentar de novo
+        </button>
+      )}
     </div>
   );
 }

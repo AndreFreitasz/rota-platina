@@ -7,6 +7,7 @@ export const duracao = {
   arte: 0.9, // arte do jogo assentando atrás de um card
   palco: 2.6, // arte do jogo aproximando na celebração
   faisca: 2.4, // uma faísca subindo na celebração
+  espera: 2.8, // uma passada da faixa de espera da pesquisa (espelho de --duracao-espera no CSS)
 } as const;
 
 export const curva = {

@@ -79,19 +79,58 @@ class PedidoRoteiro(BaseModel):
     plataforma: Plataforma = "PS5"
 
 
+class Fonte(BaseModel):
+    titulo: str = Field(description="Nome da página ou do site.")
+    url: str = Field(description="Endereço exato de uma página que apareceu na pesquisa.")
+
+
+class VideoIA(BaseModel):
+    titulo: str = Field(description="Título do vídeo.")
+    url: str = Field(description="Endereço exato do vídeo no YouTube que apareceu na pesquisa.")
+
+
+class Video(BaseModel):
+    titulo: str
+    url: str
+    youtube_id: str
+
+
 class ResumoRoteiro(BaseModel):
-    dificuldade: int | None = Field(default=None, ge=1, le=10)
-    tempo_estimado: str | None = None
-    jogadas: int | None = None
-    perdiveis: int = 0
-    online: bool = False
+    dificuldade: int | None = Field(default=None, ge=1, le=10, description="Dificuldade da platina de 1 a 10.")
+    tempo_estimado: str | None = Field(default=None, description="Tempo total até a platina, ex.: '40–50 h'.")
+    jogadas: int | None = Field(default=None, description="Quantas jogadas a platina exige.")
+    perdiveis: int = Field(default=0, description="Quantos troféus são perdíveis.")
+    online: bool = Field(default=False, description="Se algum troféu exige online.")
+    dicas: list[str] = Field(
+        default_factory=list, description="3 a 6 dicas gerais e concretas para a platina (ordem, saves, dificuldade)."
+    )
+
+
+class TrofeuNaEtapa(BaseModel):
+    id: int = Field(description="ID do troféu, da lista enviada.")
+    como: str = Field(
+        description="O que fazer para conquistar: onde ir, o que fazer, requisitos e cuidados, em 1 a 4 frases suas."
+    )
+    perdivel: bool = Field(default=False, description="True se dá para perder o troféu e ter de jogar de novo.")
 
 
 class Etapa(BaseModel):
     numero: int
     titulo: str
-    descricao: str
-    trofeus: list[int] = Field(default_factory=list, description="IDs dos troféus desta etapa.")
+    descricao: str = Field(description="O que fazer nesta etapa, em 2 a 4 frases.")
+    horas: str | None = Field(default=None, description="Tempo estimado da etapa, ex.: '8–10 h'.")
+    onde: str | None = Field(default=None, description="Onde no jogo: capítulos, regiões ou modo.")
+    trofeus: list[TrofeuNaEtapa] = Field(default_factory=list, description="Troféus desta etapa, em ordem.")
+
+
+class RoteiroIA(BaseModel):
+    """O que a IA preenche. Fontes e vídeos passam por um filtro antes de virar o Roteiro."""
+
+    tipo: Literal["completo", "geral"] = Field(description="Use 'geral'.")
+    resumo: ResumoRoteiro
+    etapas: list[Etapa]
+    fontes: list[Fonte] = Field(default_factory=list, description="Até 5 páginas da pesquisa usadas no roteiro.")
+    videos: list[VideoIA] = Field(default_factory=list, description="Até 3 vídeos do YouTube da pesquisa (guia ou platina).")
 
 
 class Roteiro(BaseModel):
@@ -100,6 +139,39 @@ class Roteiro(BaseModel):
     )
     resumo: ResumoRoteiro
     etapas: list[Etapa]
+    fontes: list[Fonte] = Field(default_factory=list)
+    videos: list[Video] = Field(default_factory=list)
+    pesquisado: bool = False  # montado com pesquisa na web (sem ela, vale só 1 dia)
+
+
+class PedidoPergunta(BaseModel):
+    jogo_id: JogoId
+    pergunta: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=1000)]
+    capitulo: Annotated[str, StringConstraints(max_length=80)] | None = None
+
+
+class RespostaIA(BaseModel):
+    resposta: str = Field(
+        description="Resposta detalhada e específica, em 2 a 5 parágrafos curtos separados por uma linha em branco."
+    )
+    passos: list[str] = Field(
+        default_factory=list, description="Passo a passo concreto, em ordem: missão, NPC, local, o que fazer."
+    )
+    onde: str | None = Field(default=None, description="Onde ir no jogo (capítulo, região, ponto de partida).")
+    tempo: str | None = Field(default=None, description="Quanto tempo leva, ex.: 'cerca de 2 h'.")
+    perdiveis: list[str] = Field(default_factory=list, description="Só perdíveis ou escolhas sem volta reais.")
+    fontes: list[Fonte] = Field(default_factory=list, description="Até 5 páginas da pesquisa usadas.")
+    videos: list[VideoIA] = Field(default_factory=list, description="Até 3 vídeos do YouTube da pesquisa.")
+
+
+class RespostaEspecialista(BaseModel):
+    resposta: str
+    passos: list[str] = Field(default_factory=list)
+    onde: str | None = None
+    tempo: str | None = None
+    perdiveis: list[str] = Field(default_factory=list)
+    fontes: list[Fonte] = Field(default_factory=list)
+    videos: list[Video] = Field(default_factory=list)
 
 
 # ---------- Contas ----------
