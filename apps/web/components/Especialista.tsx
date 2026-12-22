@@ -26,7 +26,7 @@ export function Especialista({
       <header>
         <Emblema nivel="platina" tamanho={18} decorativo />
         <strong>Especialista Rota</strong>
-        <span>IA · Claude</span>
+        <span>IA</span>
       </header>
       {resposta ? <p aria-live="polite">{resposta}</p> : pergunta && <p>{pergunta}</p>}
       {pergunta && !resposta && (

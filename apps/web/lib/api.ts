@@ -45,17 +45,26 @@ export function temSessaoSalva(): boolean {
 // Avisa o app quando o servidor diz que a sessão acabou (token vencido ou revogado).
 export const EVENTO_SESSAO_EXPIRADA = "rp:sessao-expirada";
 
-async function pedir<T>(caminho: string, init?: RequestInit & { semToken?: boolean }): Promise<T> {
+async function pedir<T>(caminho: string, init?: RequestInit & { semToken?: boolean; demorado?: boolean }): Promise<T> {
   const token = ler(CHAVE_TOKEN);
-  const resposta = await fetch(`${API}${caminho}`, {
-    ...init,
-    headers: {
-      "Content-Type": "application/json",
-      ...(token && !init?.semToken ? { Authorization: `Bearer ${token}` } : {}),
-      ...(init?.headers ?? {}),
-    },
-    signal: AbortSignal.timeout(15000),
-  });
+  let resposta: Response;
+  try {
+    resposta = await fetch(`${API}${caminho}`, {
+      ...init,
+      headers: {
+        "Content-Type": "application/json",
+        ...(token && !init?.semToken ? { Authorization: `Bearer ${token}` } : {}),
+        ...(init?.headers ?? {}),
+      },
+      // A IA e a PSN podem levar mais tempo; o servidor desiste em 60 s, então esperamos um pouco mais.
+      signal: AbortSignal.timeout(init?.demorado ? 70000 : 25000),
+    });
+  } catch (erro) {
+    if (erro instanceof DOMException && (erro.name === "TimeoutError" || erro.name === "AbortError")) {
+      throw new ErroDaApi("Demorou mais que o normal para responder. Tente de novo em instantes.", 408);
+    }
+    throw new ErroDaApi("Sem conexão com o servidor. Confira sua internet e tente de novo.", 0);
+  }
   if (resposta.status === 401 && !init?.semToken) {
     gravar(CHAVE_TOKEN, null);
     window.dispatchEvent(new Event(EVENTO_SESSAO_EXPIRADA));
@@ -190,6 +199,7 @@ export async function buscarProximoPasso(params: {
   if (!API) return passosExemplo[(params.indiceExemplo ?? 0) % passosExemplo.length];
   const passo = await pedir<ProximoPasso>("/guia/proximo-passo", {
     method: "POST",
+    demorado: true,
     body: JSON.stringify({ jogo_id: params.jogoId, capitulo: params.capitulo, pergunta: params.pergunta?.slice(0, 500) }),
   });
   if (!params.pergunta) lembrarPasso(params.jogoId, passo);
@@ -222,7 +232,7 @@ interface RoteiroDaApi {
 export async function buscarRoteiro(jogoId: string): Promise<{ resumo: ResumoRoteiro; etapas: EtapaRoteiro[] }> {
   if (!API) return { resumo: resumoExemplo, etapas: roteiroExemplo };
   const [roteiro, trofeus] = await Promise.all([
-    pedir<RoteiroDaApi>("/guia/roteiro", { method: "POST", body: JSON.stringify({ jogo_id: jogoId }) }),
+    pedir<RoteiroDaApi>("/guia/roteiro", { method: "POST", body: JSON.stringify({ jogo_id: jogoId }), demorado: true }),
     pedir<Trofeu[]>(`/eu/jogos/${encodeURIComponent(jogoId)}/trofeus`),
   ]);
   const porId = new Map(trofeus.map((t) => [t.id, t]));

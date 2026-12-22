@@ -7,6 +7,7 @@ interpretar texto livre. Os dados do jogador entram como conteúdo, nunca como i
 from __future__ import annotations
 
 import json
+import logging
 from typing import Any
 
 from app.schemas import Jogo, ProximoPasso, ResumoRoteiro, Etapa, Roteiro, Trofeu
@@ -57,6 +58,9 @@ def _dados(jogo: Jogo, trofeus: list[Trofeu], extra: dict[str, Any] | None = Non
     return "<dados>\n" + json.dumps(conteudo, ensure_ascii=False) + "\n</dados>"
 
 
+_log = logging.getLogger("rota.ia")
+
+
 class IAIndisponivel(Exception):
     """A IA não respondeu ou respondeu fora do formato. Detalhes ficam fora da resposta ao usuário."""
 
@@ -80,9 +84,20 @@ class Especialista:
             if self.provedor == "openai":
                 return await self._chamar_openai(ferramenta, texto, max_tokens)
             return await self._chamar_anthropic(ferramenta, texto, max_tokens)
-        except IAIndisponivel:
+        except IAIndisponivel as erro:
+            _log.warning("IA (%s/%s) respondeu fora do formato: %s", self.provedor, self.modelo, erro)
             raise
-        except Exception as erro:  # rede, cota, chave inválida: nunca repassar a mensagem crua
+        except Exception as erro:  # rede, cota, chave inválida: nunca repassar a mensagem crua ao usuário
+            # No registro vai o tipo, o código e um trecho da mensagem do provedor (que não traz a chave).
+            codigo = getattr(erro, "code", None) or getattr(erro, "status_code", None)
+            _log.warning(
+                "IA (%s/%s) falhou: %s [%s] %s",
+                self.provedor,
+                self.modelo,
+                type(erro).__name__,
+                codigo,
+                str(erro)[:300],
+            )
             raise IAIndisponivel(type(erro).__name__) from erro
 
     async def _chamar_openai(self, ferramenta: dict[str, Any], texto: str, max_tokens: int) -> dict[str, Any]:

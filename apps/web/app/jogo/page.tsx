@@ -1,7 +1,6 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
@@ -145,7 +144,6 @@ function GuiaDoJogo({ jogo }: { jogo: Jogo }) {
                 aoEscolherCapitulo={setCapitulo}
                 aoPerguntar={perguntar}
               />
-              <Link href="/platina/" className="discreto link">Ver a prévia da celebração da platina</Link>
             </div>
           ) : (
             roteiro ? (
