@@ -51,6 +51,8 @@ export function Celebracao({
     ...(horas ? ([[`${Math.round(horas)} h`, "jogadas"]] as [string, string][]) : []),
     [`${posicao}ª`, "platina sua"],
   ];
+  // A PS Store manda o código do gênero (ACTION) e o nome traduzido (Ação): só o traduzido aparece.
+  const generos = meta.generos.filter((g) => !/^[A-Z_]+$/.test(g));
   const tamanho = jogo.length > 36 ? "longo" : jogo.length > 22 ? "medio" : undefined;
 
   return (
@@ -113,7 +115,7 @@ export function Celebracao({
       <motion.div className="celebracao__titulo" initial={subir} animate={{ opacity: 1, y: 0 }} transition={em(seq.titulo)}>
         <span>Platina</span>
         <h1 className="tema-titulo" data-tamanho={tamanho}>{jogo}</h1>
-        {meta.generos.length > 0 && <p>{meta.generos.slice(0, 2).join(" · ")}</p>}
+        {generos.length > 0 && <p>{generos.slice(0, 2).join(" · ")}</p>}
       </motion.div>
 
       <ul className="celebracao__numeros">
