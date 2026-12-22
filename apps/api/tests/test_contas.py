@@ -19,6 +19,8 @@ def test_cadastro_devolve_token_e_usuario(cliente):
         "avatar_url": None,
         "fundo_url": None,
         "bio": None,
+        "moldura": None,
+        "vitrine": [],
     }
 
 

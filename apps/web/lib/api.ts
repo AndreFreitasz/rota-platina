@@ -307,6 +307,26 @@ export async function buscarResumo(): Promise<Resumo> {
         { jogo_id: "NPWR99998_00", nome: "Órbita 7", progresso: 10, faltam: 45 },
       ],
       proxima_conquista: { titulo: "10 platinas", meta: 10, atual: 3 },
+      psn: { nivel: 312, progresso: 46, tier: 4, trofeus: { bronze: 610, prata: 160, ouro: 42, platina: 3 } },
+      contagem: { bronze: 150, prata: 36, ouro: 9, platina: 3 },
+      horas_por_jogo: [
+        { jogo_id: "NPWR99996_00", nome: "Lâmina do Norte II", horas: 61, platinado: true, progresso: 100 },
+        { jogo_id: "NPWR99999_00", nome: "Lâmina do Norte", horas: 52, platinado: false, progresso: 71 },
+        { jogo_id: "NPWR99997_00", nome: "Cidade Submersa", horas: 41, platinado: true, progresso: 100 },
+        { jogo_id: "NPWR99995_00", nome: "Maré Alta", horas: 34, platinado: true, progresso: 100 },
+        { jogo_id: "NPWR99998_00", nome: "Órbita 7", horas: 12, platinado: false, progresso: 10 },
+      ],
+      media_conclusao: 76,
+      jogos_completos: 3,
+      molduras: [
+        { id: "pedra", nome: "Pedra bruta", requisito: "Sempre disponível", desbloqueada: true },
+        { id: "bronze", nome: "Bronze", requisito: "100 troféus", desbloqueada: true },
+        { id: "prata", nome: "Lapidada", requisito: "Nível 10", desbloqueada: false },
+        { id: "ouro", nome: "Facetada", requisito: "Nível 25", desbloqueada: false },
+        { id: "platina", nome: "Platina", requisito: "10 platinas", desbloqueada: false },
+        { id: "diamante", nome: "Diamante", requisito: "Nível 50", desbloqueada: false },
+        { id: "lenda", nome: "Lenda", requisito: "50 platinas", desbloqueada: false },
+      ],
     };
   }
   return pedir<Resumo>("/eu/resumo");
@@ -370,7 +390,13 @@ export async function buscarOpcoesPerfil(): Promise<OpcoesPerfil> {
   return pedir<OpcoesPerfil>("/eu/perfil/opcoes", { demorado: true });
 }
 
-export async function salvarPerfil(dados: { avatar_url?: string | null; fundo_url?: string | null; bio?: string | null }): Promise<Usuario> {
+export async function salvarPerfil(dados: {
+  avatar_url?: string | null;
+  fundo_url?: string | null;
+  bio?: string | null;
+  moldura?: string | null;
+  vitrine?: string[];
+}): Promise<Usuario> {
   if (!API) {
     const conta = contaDemo();
     if (!conta) throw new ErroDaApi("Entre na sua conta para continuar.", 401);

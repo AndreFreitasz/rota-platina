@@ -407,3 +407,33 @@ def test_quase_la_so_com_platina_e_nao_platinado():
         _jogo("SEM_PLATINA", 90, {"bronze": 9}, {"bronze": 10}),
     ]
     assert montar_resumo(jogos).quase_la == []
+
+
+# ---------- Perfil único: moldura, vitrine e dados da PSN ----------
+
+
+def test_resumo_traz_nivel_da_psn_horas_e_molduras(cliente, conta_com_psn):
+    cabecalhos, _, _ = conta_com_psn
+    r = cliente.get("/eu/resumo", headers=cabecalhos).json()
+    assert r["psn"]["nivel"] == 312 and set(r["psn"]["trofeus"]) == {"bronze", "prata", "ouro", "platina"}
+    assert r["contagem"]["platina"] == r["platinas"]
+    assert all(h["horas"] >= 1 for h in r["horas_por_jogo"]) and len(r["horas_por_jogo"]) <= 10
+    ids = [m["id"] for m in r["molduras"]]
+    assert ids[0] == "pedra" and r["molduras"][0]["desbloqueada"] is True and "lenda" in ids
+
+
+def test_moldura_bloqueada_ou_desconhecida_nao_salva(cliente, conta_com_psn):
+    cabecalhos, _, _ = conta_com_psn
+    assert cliente.put("/eu/perfil", json={"moldura": "pedra"}, headers=cabecalhos).json()["moldura"] == "pedra"
+    assert cliente.put("/eu/perfil", json={"moldura": "lenda"}, headers=cabecalhos).status_code == 422
+    assert cliente.put("/eu/perfil", json={"moldura": "dourada-hack"}, headers=cabecalhos).status_code == 422
+    assert cliente.put("/eu/perfil", json={"moldura": None}, headers=cabecalhos).json()["moldura"] is None
+
+
+def test_vitrine_so_com_platinas_da_conta(cliente, conta_com_psn):
+    cabecalhos, _, _ = conta_com_psn
+    ok = cliente.put("/eu/perfil", json={"vitrine": ["NPWR99997_00"]}, headers=cabecalhos)
+    assert ok.status_code == 200 and ok.json()["vitrine"] == ["NPWR99997_00"]
+    assert cliente.put("/eu/perfil", json={"vitrine": ["NPWR99999_00"]}, headers=cabecalhos).status_code == 422  # não platinado
+    assert cliente.put("/eu/perfil", json={"vitrine": ["NPWR99997_00"] * 2}, headers=cabecalhos).status_code == 422
+    assert cliente.put("/eu/perfil", json={"vitrine": ["NPWR00001_00"] * 4}, headers=cabecalhos).status_code == 422

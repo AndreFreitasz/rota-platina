@@ -1,3 +1,4 @@
+import json
 import time
 from contextlib import asynccontextmanager
 
@@ -16,6 +17,7 @@ from app.schemas import (
     JogoDetalhe,
     JogoId,
     MetaJogo,
+    NivelPSN,
     OpcaoImagem,
     OpcoesPerfil,
     PedidoCadastro,
@@ -207,7 +209,17 @@ def _usuario(u: UsuarioDB) -> Usuario:
         avatar_url=u.avatar_url,
         fundo_url=u.fundo_url,
         bio=u.bio,
+        moldura=u.moldura,
+        vitrine=_vitrine(u),
     )
+
+
+def _vitrine(u: UsuarioDB) -> list[str]:
+    try:
+        lista = json.loads(u.vitrine or "[]")
+        return [str(x) for x in lista if isinstance(x, str)][:3]
+    except ValueError:
+        return []
 
 
 # ---------- Respostas comuns ----------
@@ -510,7 +522,13 @@ async def meta_do_meu_jogo(
 
 @app.get("/eu/resumo", response_model=Resumo)
 async def meu_resumo(online_id: str = Depends(psn_da_conta), psn: ProvedorPSN = Depends(provedor)):
-    return metadados.montar_resumo(await psn.jogos(online_id))
+    resumo = metadados.montar_resumo(await psn.jogos(online_id))
+    try:  # o nível da PSN é um extra: se a PSN falhar aqui, o resto do resumo continua
+        nivel = await psn.nivel_psn(online_id)
+        resumo.psn = NivelPSN.model_validate(nivel) if nivel else None
+    except (PSNIndisponivel, JogadorNaoEncontrado, CotaPSNEsgotada):
+        resumo.psn = None
+    return resumo
 
 
 @app.get("/eu/platinas", response_model=Platinas)
@@ -647,9 +665,26 @@ async def editar_perfil(
     if escolhidas:
         if not all(url_de_imagem_permitida(v) for v in escolhidas) or not escolhidas <= await _galeria(usuario, psn, db):
             raise HTTPException(422, "Escolha uma imagem da galeria do Rota Platina.")
+    # Moldura só se estiver desbloqueada; vitrine só com platinas da própria conta.
+    if "moldura" in pedido.model_fields_set and pedido.moldura:
+        if pedido.moldura not in metadados.IDS_MOLDURAS or not usuario.psn_online_id:
+            raise HTTPException(422, "Moldura desconhecida.")
+        resumo = metadados.montar_resumo(await psn.jogos(usuario.psn_online_id))
+        if not metadados.moldura_liberada(resumo, pedido.moldura):
+            raise HTTPException(422, "Essa moldura ainda está bloqueada.")
+    if "vitrine" in pedido.model_fields_set and pedido.vitrine:
+        if not usuario.psn_online_id:
+            raise HTTPException(422, "Conecte a PSN para montar a vitrine.")
+        platinados = {j.id for j in await psn.jogos(usuario.psn_online_id) if j.conquistados.platina > 0}
+        if len(set(pedido.vitrine)) != len(pedido.vitrine) or not set(pedido.vitrine) <= platinados:
+            raise HTTPException(422, "A vitrine só aceita platinas suas.")
     for campo, valor in imagens.items():
         setattr(usuario, campo, valor or None)
     if "bio" in pedido.model_fields_set:
         usuario.bio = pedido.bio or None
+    if "moldura" in pedido.model_fields_set:
+        usuario.moldura = pedido.moldura or None
+    if "vitrine" in pedido.model_fields_set:
+        usuario.vitrine = json.dumps(pedido.vitrine or [])
     db.commit()
     return _usuario(usuario)

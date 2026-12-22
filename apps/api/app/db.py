@@ -34,6 +34,8 @@ class UsuarioDB(Base):
     avatar_url: Mapped[str | None] = mapped_column(String(500), default=None)
     fundo_url: Mapped[str | None] = mapped_column(String(500), default=None)
     bio: Mapped[str | None] = mapped_column(String(160), default=None)
+    moldura: Mapped[str | None] = mapped_column(String(30), default=None)  # borda da foto do perfil
+    vitrine: Mapped[str | None] = mapped_column(String(300), default=None)  # até 3 platinas em destaque (JSON)
 
     sessoes: Mapped[list["SessaoDB"]] = relationship(back_populates="usuario", cascade="all, delete-orphan")
 
@@ -144,6 +146,8 @@ _COLUNAS_NOVAS = {
         "avatar_url": "VARCHAR(500)",
         "fundo_url": "VARCHAR(500)",
         "bio": "VARCHAR(160)",
+        "moldura": "VARCHAR(30)",
+        "vitrine": "VARCHAR(300)",
     },
 }
 

@@ -87,6 +87,12 @@ export interface Resumo {
   horas?: number | null;
   quase_la: QuaseLa[];
   proxima_conquista?: { titulo: string; meta: number; atual: number } | null;
+  psn?: NivelPSN | null;
+  contagem?: { bronze: number; prata: number; ouro: number; platina: number } | null;
+  horas_por_jogo?: HorasJogo[];
+  media_conclusao?: number;
+  jogos_completos?: number;
+  molduras?: Moldura[];
 }
 
 export interface OpcaoImagem {
@@ -183,6 +189,31 @@ export interface Usuario {
   avatar_url?: string | null;
   fundo_url?: string | null;
   bio?: string | null;
+  moldura?: string | null; // id de uma Moldura desbloqueada (borda da foto)
+  vitrine?: string[]; // até 3 jogo_id de platinas em destaque
+}
+
+export interface NivelPSN {
+  nivel: number;
+  progresso: number; // % até o próximo nível da PSN
+  tier: number; // faixa de 1 a 10 (cor do ícone no console)
+  trofeus: { bronze: number; prata: number; ouro: number; platina: number };
+}
+
+export interface HorasJogo {
+  jogo_id: string;
+  nome: string;
+  horas: number;
+  capa?: string | null;
+  platinado: boolean;
+  progresso: number;
+}
+
+export interface Moldura {
+  id: string; // pedra, bronze, prata, ouro, platina, diamante, lenda
+  nome: string;
+  requisito: string;
+  desbloqueada: boolean;
 }
 
 export interface SessaoCriada {

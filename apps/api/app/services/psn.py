@@ -74,6 +74,8 @@ class ProvedorPSN(Protocol):
 
     async def avatar(self, online_id: str) -> str | None: ...
 
+    async def nivel_psn(self, online_id: str) -> dict[str, Any] | None: ...
+
     async def buscar(self, termo: str) -> list[dict[str, Any]]: ...
 
     async def detalhes(self, titulo_id: str) -> dict[str, Any]: ...
@@ -279,6 +281,27 @@ class ProvedorPSNAWP:
         except PSNIndisponivel:
             return []  # sem horas e capas extras, o resto continua funcionando
 
+    async def nivel_psn(self, online_id: str) -> dict[str, Any] | None:
+        """Nível de troféus da PSN (o do console), com a faixa e a contagem por tipo."""
+
+        def buscar() -> dict[str, Any]:
+            usuario = self._usuario(online_id)
+            try:
+                r = usuario.trophy_summary()
+            except (CotaPSNEsgotada, PSNIndisponivel, JogadorNaoEncontrado, JogoNaoEncontrado):
+                raise
+            except Exception as erro:
+                raise self._falha("nível", erro) from erro
+            t = r.earned_trophies
+            return {
+                "nivel": int(r.trophy_level or 0),
+                "progresso": int(r.progress or 0),
+                "tier": int(r.tier or 1),
+                "trofeus": {"bronze": t.bronze, "prata": t.silver, "ouro": t.gold, "platina": t.platinum},
+            }
+
+        return await run_in_threadpool(cache.obter, f"nivel:{online_id.lower()}", CACHE_ESTATISTICAS, buscar)
+
     async def avatar(self, online_id: str) -> str | None:
         def buscar() -> dict[str, Any]:
             usuario = self._usuario(online_id)
@@ -478,6 +501,9 @@ class ProvedorDemo:
 
     async def avatar(self, online_id: str) -> str | None:
         return "https://image.api.playstation.com/demo/avatar.png"
+
+    async def nivel_psn(self, online_id: str) -> dict[str, Any] | None:
+        return {"nivel": 312, "progresso": 46, "tier": 4, "trofeus": {"bronze": 610, "prata": 160, "ouro": 42, "platina": 1}}
 
     async def buscar(self, termo: str) -> list[dict[str, Any]]:
         catalogo = [

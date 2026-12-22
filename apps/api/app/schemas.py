@@ -212,6 +212,8 @@ class Usuario(BaseModel):
     avatar_url: str | None = None
     fundo_url: str | None = None
     bio: str | None = None
+    moldura: str | None = None
+    vitrine: list[str] = Field(default_factory=list)
 
 
 class SessaoCriada(BaseModel):
@@ -275,6 +277,31 @@ class QuaseLa(BaseModel):
     faltam: int
 
 
+class NivelPSN(BaseModel):
+    """Nível de troféus da própria PSN (o que aparece no console)."""
+
+    nivel: int
+    progresso: int = 0  # % até o próximo nível
+    tier: int = 1  # faixa de 1 a 10 (cor do ícone de nível no console)
+    trofeus: ContagemTrofeus
+
+
+class HorasJogo(BaseModel):
+    jogo_id: str
+    nome: str
+    horas: float
+    capa: str | None = None
+    platinado: bool = False
+    progresso: int = 0
+
+
+class Moldura(BaseModel):
+    id: str
+    nome: str
+    requisito: str
+    desbloqueada: bool
+
+
 class Resumo(BaseModel):
     xp: int
     nivel: int
@@ -287,6 +314,12 @@ class Resumo(BaseModel):
     horas: float | None = None
     quase_la: list[QuaseLa]
     proxima_conquista: dict | None = None
+    psn: NivelPSN | None = None
+    contagem: ContagemTrofeus | None = None  # troféus conquistados por nível, somando todos os jogos
+    horas_por_jogo: list[HorasJogo] = Field(default_factory=list)  # os 10 mais jogados
+    media_conclusao: int = 0  # % média de conclusão dos jogos
+    jogos_completos: int = 0  # jogos com 100%
+    molduras: list[Moldura] = Field(default_factory=list)
 
 
 class OpcaoImagem(BaseModel):
@@ -304,3 +337,5 @@ class PedidoPerfil(BaseModel):
     avatar_url: Annotated[str, StringConstraints(max_length=500)] | None = None
     fundo_url: Annotated[str, StringConstraints(max_length=500)] | None = None
     bio: Annotated[str, StringConstraints(strip_whitespace=True, max_length=160)] | None = None
+    moldura: Annotated[str, StringConstraints(max_length=30)] | None = None
+    vitrine: list[JogoId] | None = Field(default=None, max_length=3)

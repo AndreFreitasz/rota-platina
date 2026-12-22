@@ -14,7 +14,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.db import JogoMeta, RoteiroSalvo, agora
-from app.schemas import Jogo, MetaJogo, QuaseLa, Resumo, Roteiro
+from app.schemas import ContagemTrofeus, HorasJogo, Jogo, MetaJogo, Moldura, QuaseLa, Resumo, Roteiro
 from app.services.psn import ProvedorPSN, PSNIndisponivel
 from app.services.tema import baixar_imagem, cores_da_imagem, reduzir_imagem_url, tema_dos_generos
 
@@ -308,6 +308,23 @@ def faixa_do_nivel(nivel: int) -> str:
     return "Diamante"
 
 
+# Molduras da foto do perfil: desbloqueiam com a rota (nível, troféus e platinas).
+MOLDURAS = [
+    ("pedra", "Pedra bruta", "Sempre disponível", lambda r: True),
+    ("bronze", "Bronze", "100 troféus", lambda r: r.trofeus >= 100),
+    ("prata", "Lapidada", "Nível 10", lambda r: r.nivel >= 10),
+    ("ouro", "Facetada", "Nível 25", lambda r: r.nivel >= 25),
+    ("platina", "Platina", "10 platinas", lambda r: r.platinas >= 10),
+    ("diamante", "Diamante", "Nível 50", lambda r: r.nivel >= 50),
+    ("lenda", "Lenda", "50 platinas", lambda r: r.platinas >= 50),
+]
+IDS_MOLDURAS = {m[0] for m in MOLDURAS}
+
+
+def moldura_liberada(resumo: Resumo, moldura: str) -> bool:
+    return any(m[0] == moldura and m[3](resumo) for m in MOLDURAS)
+
+
 def montar_resumo(jogos: list[Jogo]) -> Resumo:
     xp = 0
     trofeus = 0
@@ -337,7 +354,14 @@ def montar_resumo(jogos: list[Jogo]) -> Resumo:
 
     proximo = next((m for m in MARCOS_PLATINA if m > platinas), None)
     horas = [j.horas for j in jogos if j.horas is not None]
-    return Resumo(
+    contagem = ContagemTrofeus(
+        bronze=sum(j.conquistados.bronze for j in jogos),
+        prata=sum(j.conquistados.prata for j in jogos),
+        ouro=sum(j.conquistados.ouro for j in jogos),
+        platina=platinas,
+    )
+    mais_jogados = sorted((j for j in jogos if (j.horas or 0) >= 1), key=lambda j: j.horas or 0, reverse=True)[:10]
+    resumo = Resumo(
         xp=xp,
         nivel=nivel,
         faixa=faixa_do_nivel(nivel),
@@ -351,4 +375,20 @@ def montar_resumo(jogos: list[Jogo]) -> Resumo:
         proxima_conquista={"titulo": f"{proximo} platinas" if proximo and proximo > 1 else "Primeira platina", "meta": proximo, "atual": platinas}
         if proximo
         else None,
+        contagem=contagem,
+        horas_por_jogo=[
+            HorasJogo(
+                jogo_id=j.id,
+                nome=j.nome,
+                horas=round(j.horas or 0, 1),
+                capa=j.capa,
+                platinado=j.conquistados.platina > 0,
+                progresso=j.progresso,
+            )
+            for j in mais_jogados
+        ],
+        media_conclusao=round(sum(j.progresso for j in jogos) / len(jogos)) if jogos else 0,
+        jogos_completos=sum(1 for j in jogos if j.progresso >= 100),
     )
+    resumo.molduras = [Moldura(id=i, nome=n, requisito=req, desbloqueada=f(resumo)) for i, n, req, f in MOLDURAS]
+    return resumo
