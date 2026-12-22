@@ -501,3 +501,10 @@ button { font: inherit; color: inherit; }
 .conta__dados .link { display: inline-flex; align-items: center; min-height: 44px; margin-block: -12px; }
 .editor__remover { align-self: flex-start; min-height: 44px; }
 .editor__remover:disabled { color: var(--texto-2); cursor: default; }
+
+/* Ajustes da revisão de testes */
+.cartao-platina__texto strong { padding-block: 0.12em; line-height: max(1.2, var(--tema-altura, 1.15)); }
+.pergunta:focus-within { border-color: var(--platina); box-shadow: 0 0 0 3px rgba(142, 194, 255, 0.18); }
+.pergunta input { min-height: 44px; }
+.campo__ver { min-height: 44px; }
+.acesso__troca a, .acesso__troca .link-botao { display: inline-flex; align-items: center; min-height: 44px; }

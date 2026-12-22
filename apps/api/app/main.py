@@ -496,9 +496,13 @@ async def jogo_pelo_titulo(
     if meta is None and all(j.titulo_id != titulo_id for j in meus):
         raise HTTPException(404, "Abra esse jogo pela busca primeiro.")
     plataforma = (meta.plataforma if meta else None) or ("PS4" if titulo_id.startswith("CUSA") else "PS5")
-    dados = await psn.trofeus_do_titulo(titulo_id, plataforma)
+    meu = next((j for j in meus if j.titulo_id == titulo_id), None)
+    if meu is not None:  # já está na biblioteca: os troféus vêm da conta do jogador, sem passar pela loja
+        dados = {"jogo_id": meu.id, "trofeus": []}
+    else:
+        dados = await psn.trofeus_do_titulo(titulo_id, plataforma)
+        meu = next((j for j in meus if j.id == dados["jogo_id"]), None)
     jogo_id = dados["jogo_id"]
-    meu = next((j for j in meus if j.id == jogo_id or j.titulo_id == titulo_id), None)
     nome = (meu.nome if meu else None) or (meta.nome if meta else None) or titulo_id
     meta = await metadados.garantir_meta(
         db, psn, nome=nome, jogo_id=jogo_id, titulo_id=titulo_id, plataforma=plataforma, vinculo_da_psn=True

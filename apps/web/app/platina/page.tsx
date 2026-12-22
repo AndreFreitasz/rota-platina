@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useState } from "react";
 
 import { Celebracao } from "@/components/Celebracao";
@@ -20,6 +20,10 @@ function conquistaDa(posicao: number): string | null {
 // A celebração existe só para jogos que o jogador já platinou.
 function CelebracaoDoJogo() {
   const id = useSearchParams().get("id");
+  const router = useRouter();
+  useEffect(() => {
+    if (!id) router.replace("/perfil/");
+  }, [id, router]);
   const [lista, setLista] = useState<Platina[] | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 

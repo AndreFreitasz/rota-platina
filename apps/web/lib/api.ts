@@ -291,12 +291,12 @@ export async function buscarMeta(jogoId: string): Promise<MetaJogo> {
 export async function buscarResumo(): Promise<Resumo> {
   if (!API) {
     return {
-      xp: 4215, nivel: 9, faixa: "Pedra bruta", xp_nivel: 3840, xp_proximo: 4860, platinas: 13, jogos: 113, trofeus: 812, horas: 1240,
+      xp: 3105, nivel: 8, faixa: "Pedra bruta", xp_nivel: 2940, xp_proximo: 3840, platinas: 3, jogos: 5, trofeus: 197, horas: 200,
       quase_la: [
         { jogo_id: "NPWR99999_00", nome: "Lâmina do Norte", progresso: 71, faltam: 12 },
         { jogo_id: "NPWR99998_00", nome: "Órbita 7", progresso: 10, faltam: 45 },
       ],
-      proxima_conquista: { titulo: "25 platinas", meta: 25, atual: 13 },
+      proxima_conquista: { titulo: "10 platinas", meta: 10, atual: 3 },
     };
   }
   return pedir<Resumo>("/eu/resumo");

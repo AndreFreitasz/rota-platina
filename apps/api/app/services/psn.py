@@ -35,6 +35,10 @@ LIMITE_PSN_CONTA_HORA = 150
 # biblioteca de ninguém ficar sem PSN por causa de buscas.
 LIMITE_CATALOGO_15MIN = 100
 
+# Contas usadas para achar a lista de troféus de um jogo da loja: a padrão da PSNAWP e a do servidor.
+CONTAS_PARA_TITULOS = ("6515971742264256071", "me")
+CACHE_TITULO_SEM_TROFEUS = 86_400
+
 # Conta do Rota que fez o pedido atual (a API define na dependência psn_da_conta).
 conta_atual: ContextVar[int | None] = ContextVar("conta_atual", default=None)
 
@@ -354,21 +358,30 @@ class ProvedorPSNAWP:
 
         def buscar() -> dict[str, Any]:
             self._contar_catalogo("troféus do jogo")
-            try:
-                titulo = self._cliente().game_title(titulo_id, PlatformType(plataforma))
-                lista = list(titulo.trophies(trophy_group_id="all"))
-            except (CotaPSNEsgotada, PSNIndisponivel):
-                raise
-            except Exception as erro:
-                if "NotFound" in type(erro).__name__:
-                    return {"jogo_id": None, "trofeus": []}  # guardado também: não perguntar de novo à PSN
-                raise self._falha("troféus do jogo", erro) from erro
-            return {"jogo_id": titulo.np_communication_id, "trofeus": [_trofeu(t) for t in lista]}
-
-        dados = await run_in_threadpool(cache.obter, f"titulo:{titulo_id}:{plataforma}", CACHE_CATALOGO, buscar)
-        if not dados.get("jogo_id"):
+            # A PSN só converte o ID da loja no ID dos troféus por meio de uma conta que jogou o jogo:
+            # tenta a conta padrão da PSNAWP (muitos jogos) e depois a conta do servidor.
+            for conta in CONTAS_PARA_TITULOS:
+                try:
+                    titulo = self._cliente().game_title(titulo_id, PlatformType(plataforma), account_id=conta)
+                    lista = list(titulo.trophies(trophy_group_id="all"))
+                except (CotaPSNEsgotada, PSNIndisponivel):
+                    raise
+                except Exception as erro:
+                    if "NotFound" in type(erro).__name__:
+                        continue
+                    raise self._falha("troféus do jogo", erro) from erro
+                return {"jogo_id": titulo.np_communication_id, "trofeus": [_trofeu(t) for t in lista]}
             raise JogoNaoEncontrado(titulo_id)
-        return dados
+
+        # "Não encontrado" fica guardado por 1 dia (não por 7), para não perguntar de novo à PSN toda hora.
+        negativo = f"titulo-sem:{titulo_id}:{plataforma}"
+        if await run_in_threadpool(cache.ler, negativo):
+            raise JogoNaoEncontrado(titulo_id)
+        try:
+            return await run_in_threadpool(cache.obter, f"titulo2:{titulo_id}:{plataforma}", CACHE_CATALOGO, buscar)
+        except JogoNaoEncontrado:
+            await run_in_threadpool(cache.obter, negativo, CACHE_TITULO_SEM_TROFEUS, lambda: True)
+            raise
 
 
 def _com_estatisticas(jogos: list[Jogo], estatisticas: list[dict[str, Any]]) -> list[Jogo]:

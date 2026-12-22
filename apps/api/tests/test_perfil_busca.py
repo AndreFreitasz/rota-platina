@@ -238,12 +238,13 @@ def test_jogo_pelo_titulo_caminhos_estranhos_nao_chegam_na_psn(cliente, conta_co
     assert psn.chamadas == []
 
 
-def test_jogo_pelo_titulo_valido_chama_a_psn(cliente, conta_com_psn, psn):
+def test_jogo_pelo_titulo_da_biblioteca_nao_passa_pela_loja(cliente, conta_com_psn, psn):
     cabecalhos, _, _ = conta_com_psn
     r = cliente.get("/jogos/titulo/CUSA99997", headers=cabecalhos)
     assert r.status_code == 200
     assert r.json()["jogo"]["nome"] == "Cidade Submersa" and r.json()["na_biblioteca"] is True
-    assert psn.chamadas == [("trofeus_do_titulo", ("CUSA99997", "PS4"))]
+    # o jogo é do jogador: os troféus vêm da conta dele, sem converter o ID da loja
+    assert ("trofeus_do_titulo", ("CUSA99997", "PS4")) not in psn.chamadas
 
 
 def test_jogo_pelo_titulo_sem_psn_conectada_da_409(cliente, conta):
@@ -358,9 +359,8 @@ def test_xp_por_trofeu(conquistados, xp):
     assert montar_resumo([_jogo("X", 50, conquistados, {"bronze": 99, "platina": 1})]).xp == xp
 
 
-# PRD, "Nível da rota": XP total para chegar ao nível n = 50 × n × (n − 1).
-# Com troféus o XP anda de 15 em 15, então os pontos da tabela do PRD (0, 99, 100, 4.499, 4.500, 122.500)
-# viram os mais próximos possíveis: 0, 90, 105, 4.485, 4.500 e 122.505 XP.
+# PRD, "Decisões tomadas sem ele": o nível n começa em 60 × (n − 1)² XP (mudou na construção; antes era
+# 50 × n × (n − 1)). Pontos nas bordas, com XP de bronze (15 em 15): 0, 45, 60, 4.845, 4.860 e 144.060 XP.
 def test_nivel_segue_a_curva_do_prd():
     esperado, obtido = {}, {}
     for bronzes, nivel in [(0, 1), (3, 1), (4, 2), (323, 9), (324, 10), (9604, 50)]:
