@@ -163,11 +163,14 @@ def _pode_usar_ia(usuario: UsuarioDB) -> bool:
     return not liberados or usuario.email in liberados
 
 
+def _conferir_permissao_ia(usuario: UsuarioDB) -> None:
+    if not _pode_usar_ia(usuario):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "O Especialista ainda não está liberado para a sua conta.")
+
+
 def _conferir_ia(usuario: UsuarioDB, db: Session) -> None:
     """Antes de consultar a PSN: a conta pode usar a IA e ainda tem cota hoje? (não gasta nada)"""
-    liberados = settings.emails_com_ia
-    if liberados and usuario.email not in liberados:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "O Especialista ainda não está liberado para a sua conta.")
+    _conferir_permissao_ia(usuario)
     if contas.cota_de_ia_restante(db, usuario, settings.limite_ia_por_dia) <= 0:
         raise HTTPException(
             status.HTTP_429_TOO_MANY_REQUESTS,
@@ -419,10 +422,22 @@ async def pergunta_ao_especialista(
 ):
     """Dúvida livre do jogador: a IA pesquisa em guias e no YouTube e responde em detalhe, com fontes."""
     inicio = time.monotonic()
-    _conferir_ia(usuario, db)
+    sem_limite = usuario.email in settings.ia_sem_limite
+    if sem_limite:
+        _conferir_permissao_ia(usuario)
+    else:
+        _conferir_ia(usuario, db)
     jogo, trofeus = await _jogo_e_trofeus(db, psn, online_id, pedido.jogo_id)
     prazo = _prazo_da_ia(inicio)
-    _gastar_cota(usuario, db)
+    if not sem_limite:
+        # Perguntas com pesquisa têm teto próprio por plano (Grátis 3, Pro 30 por dia), além da cota geral.
+        teto = settings.limite_perguntas_pro if usuario.plano == "pro" else settings.limite_perguntas_gratis
+        if not cache.contar(f"perguntas:{usuario.id}", 86400, teto):
+            raise HTTPException(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                f"Você usou as {teto} perguntas com pesquisa de hoje. Amanhã tem mais.",
+            )
+        _gastar_cota(usuario, db)
     roteiro = metadados.roteiro_salvo(db, pedido.jogo_id)
     return await ia.perguntar(jogo, trofeus, pedido.pergunta, pedido.capitulo, roteiro, prazo)
 

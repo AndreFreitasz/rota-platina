@@ -67,6 +67,11 @@ class Settings(BaseSettings):
     limite_roteiro: str = "5/minute"
     # Perguntas à IA por conta por dia (próximo passo + roteiro). Protege a fatura da IA.
     limite_ia_por_dia: int = 40
+    # Perguntas com pesquisa na web por dia, por plano. Contas em RP_IA_SEM_LIMITE não têm teto de perguntas
+    # (o teto de gasto mensal fica no painel da OpenAI).
+    limite_perguntas_gratis: int = 3
+    limite_perguntas_pro: int = 30
+    ia_sem_limite: Annotated[list[str], NoDecode] = Field(default_factory=list)
     # Bloqueio por conta depois de muitas senhas erradas, valendo entre servidores diferentes.
     login_falhas_maximas: int = 10
     login_bloqueio_minutos: int = 15
@@ -81,7 +86,7 @@ class Settings(BaseSettings):
             return [d.strip().lower() for d in valor.split(",") if d.strip()]
         return valor
 
-    @field_validator("cadastro_emails", "ia_emails", mode="before")
+    @field_validator("cadastro_emails", "ia_emails", "ia_sem_limite", mode="before")
     @classmethod
     def _lista_de_emails(cls, valor: object) -> object:
         if isinstance(valor, str):

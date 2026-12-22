@@ -479,3 +479,16 @@ def test_cota_de_ia_nao_passa_do_limite():
         assert contas.gastar_cota_de_ia(db, u, 2) == 0
         with pytest.raises(CotaDeIAEsgotada):
             contas.gastar_cota_de_ia(db, u, 2)
+
+
+def test_perguntas_tem_teto_por_plano_menos_nas_contas_sem_limite(cliente, conta_com_psn, monkeypatch):
+    from app.main import settings
+
+    cabecalhos, email, _ = conta_com_psn
+    monkeypatch.setattr(settings, "limite_perguntas_gratis", 2)
+    pergunta = {"jogo_id": JOGO, "pergunta": "Como termino a linha do ferreiro?"}
+    assert [cliente.post("/guia/pergunta", json=pergunta, headers=cabecalhos).status_code for _ in range(3)] == [200, 200, 429]
+    # conta sem limite: não para no teto de perguntas nem na cota diária
+    monkeypatch.setattr(settings, "ia_sem_limite", [email])
+    monkeypatch.setattr(settings, "limite_ia_por_dia", 0)
+    assert [cliente.post("/guia/pergunta", json=pergunta, headers=cabecalhos).status_code for _ in range(3)] == [200, 200, 200]
