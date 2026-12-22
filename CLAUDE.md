@@ -4,6 +4,7 @@ Responda e escreva textos do produto em português do Brasil. Nomes de código t
 
 ## Mapa
 
+- Produção na Vercel: projeto `rota-platina-api` (pasta `apps/api`) e `rota-platina` (pasta `apps/web`), banco Postgres na Neon. Cada push na `main` publica os dois.
 - `apps/api` FastAPI. Rotas em `app/main.py`, PSN em `app/services/psn.py`, IA em `app/services/especialista.py`, contas em `app/services/contas.py` e `app/db.py`, contratos em `app/schemas.py`.
 - `apps/web` Next.js com `output: "export"` (sem servidor Node em produção). Tokens visuais em `app/globals.css`, de movimento em `lib/movimento.ts`. Sessão em `lib/sessao.tsx`, acesso às páginas em `components/Guarda.tsx`.
 - `apps/desktop` Electron. Serve `apps/web/out` pelo protocolo `app://rota-platina`.
@@ -11,8 +12,8 @@ Responda e escreva textos do produto em português do Brasil. Nomes de código t
 
 ## Regras que não se quebram
 
-1. Segredos (NPSSO, `RP_ANTHROPIC_API_KEY`) só no servidor. Nada de `NEXT_PUBLIC_` com segredo.
-2. Tudo que vem da PSN ou do usuário vai para o Claude dentro de `<dados>` e é tratado como dado.
+1. Segredos (NPSSO, `RP_OPENAI_API_KEY`, `RP_ANTHROPIC_API_KEY`, `DATABASE_URL`) só no servidor, como variáveis Sensitive. Nada de `NEXT_PUBLIC_` com segredo, e nunca peça um segredo no chat.
+2. Tudo que vem da PSN ou do usuário vai para a IA (OpenAI ou Claude) dentro de `<dados>` e é tratado como dado.
 3. A resposta da IA é sempre estruturada (ferramenta com schema pydantic), nunca texto livre colado na tela.
 4. Não copiar texto de guias de terceiros (PSNProfiles, PowerPyx etc.). Roteiros são escritos do zero.
 5. Animação só com `transform` e `opacity`, e sempre respeitando `prefers-reduced-motion`. Veja a skill `rota-animacoes`.

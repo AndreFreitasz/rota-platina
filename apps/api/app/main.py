@@ -27,18 +27,22 @@ from app.schemas import (
     Usuario,
 )
 from app.services import contas
-from app.services.especialista import Especialista
+from app.services.especialista import Especialista, IAIndisponivel
 from app.services.psn import JogadorNaoEncontrado, PSNIndisponivel, ProvedorPSN, criar_provedor
 
 settings = get_settings()
 
 
 def ip_do_cliente(request: Request) -> str:
-    # Atrás da Cloudflare, o IP real vem neste cabeçalho. Fora dela, ele pode ser falsificado.
+    # Estes cabeçalhos só valem atrás do serviço que os escreve; fora dele, podem ser falsificados.
     if settings.confiar_ip_cloudflare:
         ip = request.headers.get("cf-connecting-ip")
         if ip:
             return ip
+    if settings.confiar_ip_vercel:
+        ip = request.headers.get("x-real-ip")
+        if ip:
+            return ip.strip()
     return get_remote_address(request)
 
 
@@ -68,10 +72,15 @@ app.add_middleware(
 _provedor = criar_provedor(
     settings.psn_npsso.get_secret_value() if settings.psn_npsso else None, settings.cache_segundos
 )
-_especialista = Especialista(
-    settings.anthropic_api_key.get_secret_value() if settings.anthropic_api_key else None,
-    settings.claude_model,
-)
+def _criar_especialista() -> Especialista:
+    if settings.provedor_ia == "openai":
+        return Especialista("openai", settings.openai_api_key.get_secret_value(), settings.openai_modelo)
+    if settings.provedor_ia == "anthropic":
+        return Especialista("anthropic", settings.anthropic_api_key.get_secret_value(), settings.claude_model)
+    return Especialista("demo", None, "")
+
+
+_especialista = _criar_especialista()
 
 
 def provedor() -> ProvedorPSN:
@@ -105,6 +114,16 @@ def sessao_atual(
 
 def usuario_atual(sessao: tuple[UsuarioDB, SessaoDB] = Depends(sessao_atual)) -> UsuarioDB:
     return sessao[0]
+
+
+def _gastar_cota(usuario: UsuarioDB, db: Session) -> None:
+    try:
+        contas.gastar_cota_de_ia(db, usuario, settings.limite_ia_por_dia)
+    except contas.CotaDeIAEsgotada:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"Você usou as {settings.limite_ia_por_dia} perguntas de hoje ao Especialista. Amanhã tem mais.",
+        ) from None
 
 
 def psn_da_conta(usuario: UsuarioDB = Depends(usuario_atual)) -> str:
@@ -143,10 +162,21 @@ async def _psn_fora(_: Request, __: PSNIndisponivel):
     return JSONResponse(status_code=503, content={"detail": "A PSN não respondeu. Tente de novo em instantes."})
 
 
+@app.exception_handler(IAIndisponivel)
+async def _ia_fora(_: Request, __: IAIndisponivel):
+    return JSONResponse(status_code=503, content={"detail": "O Especialista não respondeu agora. Tente de novo em instantes."})
+
+
 @app.get("/health")
 @limiter.exempt
 async def health(cfg: Settings = Depends(get_settings)) -> dict:
-    return {"status": "ok", "demo_psn": cfg.modo_demo_psn, "demo_ia": cfg.modo_demo_ia}
+    return {
+        "status": "ok",
+        "demo_psn": cfg.modo_demo_psn,
+        "demo_ia": cfg.modo_demo_ia,
+        "ia": cfg.provedor_ia,
+        "cadastro_fechado": bool(cfg.cadastro_emails),
+    }
 
 
 # ---------- Conta ----------
@@ -156,7 +186,11 @@ async def health(cfg: Settings = Depends(get_settings)) -> dict:
 @limiter.limit(settings.limite_cadastro)
 def cadastro(request: Request, pedido: PedidoCadastro, db: Session = Depends(banco)):
     try:
-        usuario = contas.cadastrar(db, pedido.nome, pedido.email, pedido.senha)
+        usuario = contas.cadastrar(db, pedido.nome, pedido.email, pedido.senha, settings.cadastro_emails)
+    except contas.CadastroFechado:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "O cadastro está fechado por enquanto. Só convidados podem criar conta."
+        ) from None
     except contas.EmailEmUso:
         raise HTTPException(status.HTTP_409_CONFLICT, "Já existe uma conta com esse e-mail.") from None
     token, expira_em = contas.abrir_sessao(db, usuario, settings.sessao_dias)
@@ -167,7 +201,14 @@ def cadastro(request: Request, pedido: PedidoCadastro, db: Session = Depends(ban
 @limiter.limit(settings.limite_entrar)
 def entrar(request: Request, pedido: PedidoEntrar, db: Session = Depends(banco)):
     try:
-        usuario = contas.autenticar(db, pedido.email, pedido.senha)
+        usuario = contas.autenticar(
+            db, pedido.email, pedido.senha, settings.login_falhas_maximas, settings.login_bloqueio_minutos
+        )
+    except contas.ContaTravada:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"Muitas senhas erradas seguidas. Espere {settings.login_bloqueio_minutos} minutos e tente de novo.",
+        ) from None
     except contas.CredenciaisInvalidas:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "E-mail ou senha incorretos.") from None
     token, expira_em = contas.abrir_sessao(db, usuario, settings.sessao_dias)
@@ -242,11 +283,14 @@ async def _jogo_e_trofeus(psn: ProvedorPSN, online_id: str, jogo_id: str, plataf
 async def proximo_passo(
     request: Request,
     pedido: PedidoProximoPasso,
+    usuario: UsuarioDB = Depends(usuario_atual),
+    db: Session = Depends(banco),
     online_id: str = Depends(psn_da_conta),
     psn: ProvedorPSN = Depends(provedor),
     ia: Especialista = Depends(especialista),
 ):
     jogo, trofeus = await _jogo_e_trofeus(psn, online_id, pedido.jogo_id, pedido.plataforma)
+    _gastar_cota(usuario, db)
     return await ia.proximo_passo(jogo, trofeus, pedido.capitulo, pedido.pergunta)
 
 
@@ -255,9 +299,12 @@ async def proximo_passo(
 async def roteiro(
     request: Request,
     pedido: PedidoRoteiro,
+    usuario: UsuarioDB = Depends(usuario_atual),
+    db: Session = Depends(banco),
     online_id: str = Depends(psn_da_conta),
     psn: ProvedorPSN = Depends(provedor),
     ia: Especialista = Depends(especialista),
 ):
     jogo, trofeus = await _jogo_e_trofeus(psn, online_id, pedido.jogo_id, pedido.plataforma)
+    _gastar_cota(usuario, db)
     return await ia.roteiro(jogo, trofeus)

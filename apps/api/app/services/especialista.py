@@ -1,4 +1,4 @@
-"""Especialista Rota: o guia de troféus feito com Claude.
+"""Especialista Rota: o guia de troféus feito com IA (OpenAI ou Claude, conforme a configuração).
 
 A resposta sai estruturada (uso de ferramenta com esquema JSON), então a interface nunca precisa
 interpretar texto livre. Os dados do jogador entram como conteúdo, nunca como instruções.
@@ -57,17 +57,61 @@ def _dados(jogo: Jogo, trofeus: list[Trofeu], extra: dict[str, Any] | None = Non
     return "<dados>\n" + json.dumps(conteudo, ensure_ascii=False) + "\n</dados>"
 
 
+class IAIndisponivel(Exception):
+    """A IA não respondeu ou respondeu fora do formato. Detalhes ficam fora da resposta ao usuário."""
+
+
 class Especialista:
-    def __init__(self, api_key: str | None, modelo: str) -> None:
+    def __init__(self, provedor: str, api_key: str | None, modelo: str) -> None:
+        self.provedor = provedor if api_key else "demo"
         self.modelo = modelo
-        self._cliente = None
-        if api_key:
+        self._cliente: Any = None
+        if self.provedor == "anthropic":
             from anthropic import AsyncAnthropic
 
-            self._cliente = AsyncAnthropic(api_key=api_key)
+            self._cliente = AsyncAnthropic(api_key=api_key, timeout=45, max_retries=1)
+        elif self.provedor == "openai":
+            from openai import AsyncOpenAI
+
+            self._cliente = AsyncOpenAI(api_key=api_key, timeout=45, max_retries=1)
 
     async def _chamar(self, ferramenta: dict[str, Any], texto: str, max_tokens: int) -> dict[str, Any]:
-        assert self._cliente is not None
+        try:
+            if self.provedor == "openai":
+                return await self._chamar_openai(ferramenta, texto, max_tokens)
+            return await self._chamar_anthropic(ferramenta, texto, max_tokens)
+        except IAIndisponivel:
+            raise
+        except Exception as erro:  # rede, cota, chave inválida: nunca repassar a mensagem crua
+            raise IAIndisponivel(type(erro).__name__) from erro
+
+    async def _chamar_openai(self, ferramenta: dict[str, Any], texto: str, max_tokens: int) -> dict[str, Any]:
+        resposta = await self._cliente.chat.completions.create(
+            model=self.modelo,
+            max_completion_tokens=max_tokens,
+            messages=[{"role": "system", "content": SISTEMA}, {"role": "user", "content": texto}],
+            tools=[
+                {
+                    "type": "function",
+                    "function": {
+                        "name": ferramenta["name"],
+                        "description": ferramenta["description"],
+                        "parameters": ferramenta["input_schema"],
+                    },
+                }
+            ],
+            tool_choice={"type": "function", "function": {"name": ferramenta["name"]}},
+        )
+        chamadas = resposta.choices[0].message.tool_calls or []
+        for chamada in chamadas:
+            if chamada.function.name == ferramenta["name"]:
+                try:
+                    return json.loads(chamada.function.arguments)
+                except json.JSONDecodeError as erro:
+                    raise IAIndisponivel("json") from erro
+        raise IAIndisponivel("sem resposta estruturada")
+
+    async def _chamar_anthropic(self, ferramenta: dict[str, Any], texto: str, max_tokens: int) -> dict[str, Any]:
         resposta = await self._cliente.messages.create(
             model=self.modelo,
             max_tokens=max_tokens,
@@ -79,7 +123,14 @@ class Especialista:
         for bloco in resposta.content:
             if getattr(bloco, "type", None) == "tool_use":
                 return dict(bloco.input)
-        raise RuntimeError("O modelo não devolveu a resposta estruturada.")
+        raise IAIndisponivel("sem resposta estruturada")
+
+    @staticmethod
+    def _validar(modelo: Any, dados: dict[str, Any]) -> Any:
+        try:
+            return modelo.model_validate(dados)
+        except Exception as erro:
+            raise IAIndisponivel("formato") from erro
 
     async def proximo_passo(
         self, jogo: Jogo, trofeus: list[Trofeu], capitulo: str | None, pergunta: str | None
@@ -88,7 +139,7 @@ class Especialista:
             return _passo_demo(capitulo)
         texto = _dados(jogo, trofeus, {"capitulo_informado": capitulo, "pergunta_do_jogador": pergunta})
         texto += "\nQual é o próximo passo deste jogador rumo à platina?"
-        return ProximoPasso.model_validate(await self._chamar(FERRAMENTA_PASSO, texto, 800))
+        return self._validar(ProximoPasso, await self._chamar(FERRAMENTA_PASSO, texto, 2000))
 
     async def roteiro(self, jogo: Jogo, trofeus: list[Trofeu]) -> Roteiro:
         if self._cliente is None:
@@ -98,7 +149,7 @@ class Especialista:
             "\nMonte um roteiro geral da platina em 3 a 6 etapas (história, secundárias, colecionáveis,"
             " limpeza, platina), colocando cada troféu em uma etapa. Use tipo 'geral'."
         )
-        return Roteiro.model_validate(await self._chamar(FERRAMENTA_ROTEIRO, texto, 3000))
+        return self._validar(Roteiro, await self._chamar(FERRAMENTA_ROTEIRO, texto, 6000))
 
 
 def _passo_demo(capitulo: str | None) -> ProximoPasso:

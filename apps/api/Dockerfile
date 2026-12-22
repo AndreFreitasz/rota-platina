@@ -5,7 +5,7 @@ WORKDIR /app
 
 COPY pyproject.toml ./
 COPY app ./app
-RUN pip install --no-cache-dir ".[postgres]" && useradd --create-home api
+RUN pip install --no-cache-dir . && useradd --create-home api
 USER api
 
 EXPOSE 8000

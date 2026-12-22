@@ -1,7 +1,7 @@
 from collections.abc import Iterator
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 
-from sqlalchemy import DateTime, ForeignKey, String, create_engine
+from sqlalchemy import Date, DateTime, ForeignKey, Integer, String, UniqueConstraint, create_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
 from app.config import get_settings
@@ -25,6 +25,9 @@ class UsuarioDB(Base):
     psn_online_id: Mapped[str | None] = mapped_column(String(16), default=None)
     plano: Mapped[str] = mapped_column(String(10), default="gratis")
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+    # Senhas erradas seguidas e até quando a conta fica travada (vale entre servidores, ao contrário do limite por IP).
+    falhas_login: Mapped[int] = mapped_column(Integer, default=0)
+    bloqueado_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
 
     sessoes: Mapped[list["SessaoDB"]] = relationship(back_populates="usuario", cascade="all, delete-orphan")
 
@@ -42,10 +45,24 @@ class SessaoDB(Base):
     usuario: Mapped[UsuarioDB] = relationship(back_populates="sessoes")
 
 
+class UsoIA(Base):
+    """Quantas perguntas à IA cada conta fez em cada dia (UTC)."""
+
+    __tablename__ = "uso_ia"
+    __table_args__ = (UniqueConstraint("usuario_id", "dia"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), index=True)
+    dia: Mapped[date] = mapped_column(Date)
+    chamadas: Mapped[int] = mapped_column(Integer, default=0)
+
+
 def _criar_engine():
     url = get_settings().database_url
-    extra = {"check_same_thread": False} if url.startswith("sqlite") else {}
-    return create_engine(url, connect_args=extra, pool_pre_ping=True)
+    if url.startswith("sqlite"):
+        return create_engine(url, connect_args={"check_same_thread": False})
+    # Em funções sem servidor, poucas conexões por instância; o pre_ping descarta conexões que a Neon fechou.
+    return create_engine(url, pool_pre_ping=True, pool_size=2, max_overflow=3, pool_recycle=300)
 
 
 engine = _criar_engine()

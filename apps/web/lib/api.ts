@@ -60,10 +60,11 @@ async function pedir<T>(caminho: string, init?: RequestInit & { semToken?: boole
     gravar(CHAVE_TOKEN, null);
     window.dispatchEvent(new Event(EVENTO_SESSAO_EXPIRADA));
   }
-  if (resposta.status === 429) throw new ErroDaApi("Muitas tentativas seguidas. Espere um minuto e tente de novo.", 429);
   if (!resposta.ok) {
     const corpo = await resposta.json().catch(() => null);
-    const detalhe = typeof corpo?.detail === "string" ? corpo.detail : "Algo deu errado. Tente de novo.";
+    const padrao = resposta.status === 429 ? "Muitas tentativas seguidas. Espere um minuto e tente de novo." : "Algo deu errado. Tente de novo.";
+    // O limite por IP responde com um texto técnico em inglês; as mensagens da API em português vêm em "detail".
+    const detalhe = typeof corpo?.detail === "string" && !corpo.detail.startsWith("Rate limit") ? corpo.detail : padrao;
     throw new ErroDaApi(detalhe, resposta.status);
   }
   if (resposta.status === 204) return undefined as T;

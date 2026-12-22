@@ -48,3 +48,8 @@ def conta_com_psn(cliente, conta):
     r = cliente.put("/eu/psn", json={"online_id": "AndreTeste"}, headers=cabecalhos)
     assert r.status_code == 200, r.text
     return cabecalhos, email, senha
+
+
+@pytest.fixture
+def anyio_backend():
+    return "asyncio"
