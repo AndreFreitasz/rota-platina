@@ -302,6 +302,9 @@ class Especialista:
             texto += "\nUse o roteiro do jogo (pesquisado em guias) para ser específico: missão, local e o que fazer."
         texto += "\nQual é o próximo passo deste jogador rumo à platina?"
         passo, _ = await self._chamar(ProximoPasso, FERRAMENTA_PASSO, texto, 6000)
+        passo.titulo = links.limpar_texto(passo.titulo, 160) or passo.titulo
+        passo.detalhe = links.limpar_texto(passo.detalhe, 800) or ""
+        passo.pontos_de_atencao = [p for p in (links.limpar_texto(p, 300) for p in passo.pontos_de_atencao[:4]) if p]
         return passo
 
     async def roteiro(self, jogo: Jogo, trofeus: list[Trofeu], prazo: float | None = None) -> Roteiro:

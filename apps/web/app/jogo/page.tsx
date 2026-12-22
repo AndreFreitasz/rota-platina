@@ -27,6 +27,7 @@ import { curva, duracao, mola } from "@/lib/movimento";
 import { estiloDoTema, imagemPSN } from "@/lib/temas";
 import { useVoz } from "@/lib/useVoz";
 import type { Jogo, JogoDetalhe, MetaJogo, ProximoPasso, RoteiroCompleto, Trofeu } from "@/lib/tipos";
+import { TextoDestaque, semMarcas } from "@/components/TextoDestaque";
 
 type Aba = "agora" | "roteiro";
 
@@ -337,8 +338,10 @@ function GuiaDoJogo({
                       transition={{ duration: reduzir ? 0 : duracao.transicao, ease: curva.saida }}
                     >
                       <small className="rotulo">Próximo passo</small>
-                      <h2>{passo.titulo}</h2>
-                      <p>{passo.detalhe}</p>
+                      <h2>{semMarcas(passo.titulo)}</h2>
+                      <p>
+                        <TextoDestaque texto={passo.detalhe} />
+                      </p>
                       <motion.button
                         type="button"
                         className="botao botao--claro"
@@ -362,7 +365,7 @@ function GuiaDoJogo({
                 {!pensando &&
                   passo?.pontos_de_atencao.map((p) => (
                     <p key={p} className="perdivel" role="note">
-                      <strong>Atenção</strong> {p}
+                      <strong>Atenção</strong> <TextoDestaque texto={p} />
                     </p>
                   ))}
               </div>
