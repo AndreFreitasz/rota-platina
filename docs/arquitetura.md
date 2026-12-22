@@ -32,6 +32,7 @@ Não existe rota que aceite uma ID da PSN qualquer: tudo sai da conta logada, pa
 
 - **Modo demonstração**: sem `RP_PSN_NPSSO` ou sem `RP_ANTHROPIC_API_KEY`, a parte que falta responde com dados de exemplo. `/docs` só aparece nesse modo.
 - **Cache**: respostas da PSN ficam 10 min em memória (`RP_CACHE_SEGUNDOS`). Para mais de uma instância, trocar por Redis.
+- **NPSSO da PSN**: vale 60 dias a partir de quando é copiado (o `expires_in` da Sony vem em segundos: 5.184.000 = 60 dias) e cai na hora se a sessão daquele navegador for encerrada. O atual vence por volta de 20/02/2027. Para trocar: pegar outro em https://ca.account.sony.com/api/v1/ssocookie, editar `RP_PSN_NPSSO` na Vercel e republicar. Quando vence, o log mostra `PSNAWPAuthenticationError`.
 - **IP real**: atrás da Cloudflare, ligue `RP_CONFIAR_IP_CLOUDFLARE=true` para o limite usar `CF-Connecting-IP`. Sem a Cloudflare, deixe desligado (o cabeçalho pode ser forjado).
 - **IA**: o Claude responde sempre por ferramenta com schema (`ProximoPasso`, `Roteiro`). Dados da PSN e perguntas do usuário vão dentro de `<dados>`, e o prompt de sistema manda tratá-los como dado.
 
