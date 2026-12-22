@@ -233,15 +233,18 @@ export async function buscarProximoPasso(params: {
   return passo;
 }
 
+// Sobe quando a IA do próximo passo melhora: os passos guardados antes são pedidos de novo uma vez.
+export const CHAVE_PASSO = "rp_passo2_";
+
 // O último próximo passo fica guardado no aparelho: abrir o guia de novo não gasta a IA.
 export function lembrarPasso(jogoId: string, passo: ProximoPasso) {
-  gravar(`rp_passo_${jogoId}`, JSON.stringify(passo));
+  gravar(`${CHAVE_PASSO}${jogoId}`, JSON.stringify(passo));
 }
 
 export function passoGuardado(jogoId: string): ProximoPasso | null {
   if (!API) return null;
   try {
-    const salvo = JSON.parse(ler(`rp_passo_${jogoId}`) ?? "null") as ProximoPasso | null;
+    const salvo = JSON.parse(ler(`${CHAVE_PASSO}${jogoId}`) ?? "null") as ProximoPasso | null;
     return salvo && typeof salvo.titulo === "string" ? salvo : null;
   } catch {
     return null;
@@ -266,7 +269,7 @@ export function passosFeitos(jogoId: string): string[] {
 export function marcarPassoFeito(jogoId: string, titulo: string) {
   const lista = [...passosFeitos(jogoId), titulo.slice(0, 120)].slice(-8);
   gravar(`rp_feitos_${jogoId}`, JSON.stringify(lista));
-  gravar(`rp_passo_${jogoId}`, null);
+  gravar(`${CHAVE_PASSO}${jogoId}`, null);
 }
 
 export async function buscarTrofeus(jogoId: string): Promise<Trofeu[]> {
