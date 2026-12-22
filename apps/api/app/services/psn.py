@@ -7,6 +7,7 @@ por isso tudo passa por um provedor trocável e com cache.
 
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from collections.abc import Callable
@@ -59,8 +60,19 @@ def _contagem(conjunto) -> ContagemTrofeus:
     )
 
 
+_log = logging.getLogger("rota.psn")
+
+
 class ProvedorPSNAWP:
     """Provedor real. O NPSSO dá acesso à conta PSN inteira: guarde só como segredo do servidor."""
+
+    def _falha(self, etapa: str, erro: Exception) -> PSNIndisponivel:
+        # Registra o motivo para diagnóstico sem nunca gravar o NPSSO: só o tipo do erro, um trecho
+        # da resposta da Sony (com o NPSSO apagado, se aparecer) e o formato do NPSSO configurado.
+        trecho = str(erro).replace(self._npsso, "***")[:300]
+        formato = f"{len(self._npsso)} caracteres, alfanumérico={self._npsso.isalnum()}"
+        _log.warning("PSN falhou em %s: %s: %s | NPSSO: %s", etapa, type(erro).__name__, trecho, formato)
+        return PSNIndisponivel(type(erro).__name__)
 
     def __init__(self, npsso: str, cache_segundos: int) -> None:
         self._npsso = npsso
@@ -78,7 +90,7 @@ class ProvedorPSNAWP:
 
                         self._psn = PSNAWP(self._npsso)
                     except Exception as erro:
-                        raise PSNIndisponivel(type(erro).__name__) from erro
+                        raise self._falha("conexão", erro) from erro
         return self._psn
 
     def _usuario(self, online_id: str):
@@ -87,7 +99,7 @@ class ProvedorPSNAWP:
         except Exception as erro:  # a biblioteca lança tipos diferentes por versão
             if "NotFound" in type(erro).__name__:
                 raise JogadorNaoEncontrado(online_id) from erro
-            raise PSNIndisponivel(type(erro).__name__) from erro
+            raise self._falha("busca do jogador", erro) from erro
 
     async def jogos(self, online_id: str) -> list[Jogo]:
         def buscar() -> list[Jogo]:
@@ -97,7 +109,7 @@ class ProvedorPSNAWP:
             except Exception as erro:
                 if "Forbidden" in type(erro).__name__ or "NotFound" in type(erro).__name__:
                     raise JogadorNaoEncontrado(online_id) from erro
-                raise PSNIndisponivel(type(erro).__name__) from erro
+                raise self._falha("lista de jogos", erro) from erro
             jogos = []
             for t in titulos:
                 plataforma = next(iter(t.title_platform), None)
@@ -127,7 +139,7 @@ class ProvedorPSNAWP:
                     usuario.trophies(jogo_id, PlatformType(plataforma), include_progress=True, trophy_group_id="all")
                 )
             except Exception as erro:
-                raise PSNIndisponivel(type(erro).__name__) from erro
+                raise self._falha("troféus", erro) from erro
             trofeus = []
             for t in lista:
                 alvo = t.trophy_progress_target_value

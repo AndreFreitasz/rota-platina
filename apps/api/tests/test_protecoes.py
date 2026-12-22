@@ -185,3 +185,25 @@ def test_sem_lista_da_ia_vale_a_lista_do_cadastro(monkeypatch):
     assert Settings(_env_file=None).emails_com_ia == ["dre@exemplo.com"]
     monkeypatch.setenv("RP_IA_EMAILS", "outro@exemplo.com")
     assert Settings(_env_file=None).emails_com_ia == ["outro@exemplo.com"]
+
+
+@pytest.mark.anyio
+async def test_falha_da_psn_fica_registrada_sem_o_npsso(monkeypatch, caplog):
+    import psnawp_api
+
+    from app.services.psn import ProvedorPSNAWP, PSNIndisponivel
+
+    class PSNFalsa:
+        def __init__(self, npsso):
+            self.npsso = npsso
+
+        def user(self, online_id):
+            raise RuntimeError(f"recusado para npsso={self.npsso}")
+
+    monkeypatch.setattr(psnawp_api, "PSNAWP", PSNFalsa)
+    provedor = ProvedorPSNAWP("segredoNPSSO123", 60)
+    with caplog.at_level("WARNING", logger="rota.psn"), pytest.raises(PSNIndisponivel):
+        await provedor.jogos("AndreTeste")
+    assert "busca do jogador: RuntimeError" in caplog.text
+    assert "segredoNPSSO123" not in caplog.text
+    assert "15 caracteres" in caplog.text
