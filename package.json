@@ -1,6 +1,6 @@
 {
   "name": "rota-platina",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "Guia de platinas do PlayStation com um especialista de IA.",
   "workspaces": [
