@@ -1,7 +1,7 @@
 from collections.abc import Iterator
 from datetime import date, datetime, timezone
 
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, String, UniqueConstraint, create_engine
+from sqlalchemy import Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column, relationship, sessionmaker
 
 from app.config import get_settings
@@ -28,6 +28,10 @@ class UsuarioDB(Base):
     # Senhas erradas seguidas e até quando a conta fica travada (vale entre servidores, ao contrário do limite por IP).
     falhas_login: Mapped[int] = mapped_column(Integer, default=0)
     bloqueado_ate: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    # Perfil: imagens só de domínios da PlayStation (validado na API) e uma descrição curta.
+    avatar_url: Mapped[str | None] = mapped_column(String(500), default=None)
+    fundo_url: Mapped[str | None] = mapped_column(String(500), default=None)
+    bio: Mapped[str | None] = mapped_column(String(160), default=None)
 
     sessoes: Mapped[list["SessaoDB"]] = relationship(back_populates="usuario", cascade="all, delete-orphan")
 
@@ -57,6 +61,47 @@ class UsoIA(Base):
     chamadas: Mapped[int] = mapped_column(Integer, default=0)
 
 
+class JogoMeta(Base):
+    """Metadados de um jogo vindos da PSN/PS Store, com o tema visual calculado. Vale para todos os usuários."""
+
+    __tablename__ = "jogos_meta"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    jogo_id: Mapped[str | None] = mapped_column(String(20), unique=True, index=True, default=None)  # NPWR…
+    titulo_id: Mapped[str | None] = mapped_column(String(20), unique=True, index=True, default=None)  # PPSA…/CUSA…
+    nome: Mapped[str] = mapped_column(String(200))
+    plataforma: Mapped[str | None] = mapped_column(String(10), default=None)
+    capa_url: Mapped[str | None] = mapped_column(String(500), default=None)
+    fundo_url: Mapped[str | None] = mapped_column(String(500), default=None)
+    logo_url: Mapped[str | None] = mapped_column(String(500), default=None)
+    cor_base: Mapped[str | None] = mapped_column(String(7), default=None)
+    cor_destaque: Mapped[str | None] = mapped_column(String(7), default=None)
+    generos: Mapped[str | None] = mapped_column(String(300), default=None)
+    tema: Mapped[str] = mapped_column(String(20), default="padrao")
+    detalhes_em: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+
+
+class RoteiroSalvo(Base):
+    """Roteiro geral da IA por jogo: gerado uma vez e reaproveitado (rápido e sem gastar a IA de novo)."""
+
+    __tablename__ = "roteiros"
+
+    jogo_id: Mapped[str] = mapped_column(String(20), primary_key=True)
+    dados: Mapped[str] = mapped_column(Text)
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+
+
+class CachePSN(Base):
+    """Respostas da PSN guardadas por um tempo, para valer entre instâncias sem servidor."""
+
+    __tablename__ = "cache_psn"
+
+    chave: Mapped[str] = mapped_column(String(200), primary_key=True)
+    valor: Mapped[str] = mapped_column(Text)
+    expira_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
 def _criar_engine():
     url = get_settings().database_url
     if url.startswith("sqlite"):
@@ -77,9 +122,32 @@ engine = _criar_engine()
 FabricaDeSessao = sessionmaker(bind=engine, expire_on_commit=False)
 
 
+# Colunas acrescentadas depois que a tabela já existia em produção. create_all não altera tabelas
+# existentes, então adicionamos o que faltar. Quando o esquema crescer mais, trocar por Alembic.
+_COLUNAS_NOVAS = {
+    "usuarios": {
+        "avatar_url": "VARCHAR(500)",
+        "fundo_url": "VARCHAR(500)",
+        "bio": "VARCHAR(160)",
+    },
+}
+
+
+def _migrar() -> None:
+    inspetor = inspect(engine)
+    with engine.begin() as conexao:
+        for tabela, colunas in _COLUNAS_NOVAS.items():
+            if not inspetor.has_table(tabela):
+                continue
+            existentes = {c["name"] for c in inspetor.get_columns(tabela)}
+            for nome, tipo in colunas.items():
+                if nome not in existentes:
+                    conexao.execute(text(f"ALTER TABLE {tabela} ADD COLUMN {nome} {tipo}"))
+
+
 def criar_tabelas() -> None:
-    # Por enquanto as tabelas nascem sozinhas. Quando o esquema mudar em produção, entra o Alembic.
     Base.metadata.create_all(engine)
+    _migrar()
 
 
 def banco() -> Iterator[Session]:

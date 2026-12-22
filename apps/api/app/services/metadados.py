@@ -1,0 +1,240 @@
+"""Metadados por jogo (imagens, gêneros e tema) guardados no banco, e o resumo de progresso do jogador."""
+
+from __future__ import annotations
+
+import json
+import logging
+import time
+
+from fastapi.concurrency import run_in_threadpool
+from sqlalchemy import or_, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from app.db import JogoMeta, RoteiroSalvo, agora
+from app.schemas import Jogo, MetaJogo, QuaseLa, Resumo, Roteiro
+from app.services.psn import ProvedorPSN, PSNIndisponivel
+from app.services.tema import baixar_imagem, cores_da_imagem, reduzir_imagem_url, tema_dos_generos
+
+_log = logging.getLogger("rota.meta")
+
+
+def _buscar(db: Session, jogo_id: str | None, titulo_id: str | None) -> JogoMeta | None:
+    condicoes = []
+    if jogo_id:
+        condicoes.append(JogoMeta.jogo_id == jogo_id)
+    if titulo_id:
+        condicoes.append(JogoMeta.titulo_id == titulo_id)
+    if not condicoes:
+        return None
+    return db.scalars(select(JogoMeta).where(or_(*condicoes))).first()
+
+
+def para_schema(meta: JogoMeta) -> MetaJogo:
+    dados = MetaJogo(
+        jogo_id=meta.jogo_id,
+        titulo_id=meta.titulo_id,
+        nome=meta.nome,
+        plataforma=meta.plataforma,
+        capa=meta.capa_url,
+        fundo=meta.fundo_url,
+        logo=meta.logo_url,
+        tema=meta.tema or "padrao",
+        generos=[g for g in (meta.generos or "").split(",") if g],
+    )
+    if meta.cor_base:
+        dados.cor_base = meta.cor_base
+    if meta.cor_destaque:
+        dados.cor_destaque = meta.cor_destaque
+    return dados
+
+
+async def garantir_meta(
+    db: Session,
+    psn: ProvedorPSN,
+    *,
+    nome: str,
+    jogo_id: str | None = None,
+    titulo_id: str | None = None,
+    plataforma: str | None = None,
+    capa: str | None = None,
+    fundo: str | None = None,
+    detalhar: bool = True,
+) -> JogoMeta:
+    """Acha ou cria os metadados do jogo; se pedido, completa com detalhes da PS Store e as cores da capa."""
+    meta = _buscar(db, jogo_id, titulo_id)
+    if meta is None:
+        meta = JogoMeta(jogo_id=jogo_id, titulo_id=titulo_id, nome=nome[:200], plataforma=plataforma)
+        db.add(meta)
+        try:
+            db.commit()
+        except IntegrityError:  # outra instância criou ao mesmo tempo
+            db.rollback()
+            meta = _buscar(db, jogo_id, titulo_id)
+            if meta is None:
+                raise
+    alterou = False
+    for campo, valor in (("jogo_id", jogo_id), ("titulo_id", titulo_id), ("plataforma", plataforma)):
+        if valor and not getattr(meta, campo):
+            setattr(meta, campo, valor)
+            alterou = True
+    if capa and not meta.capa_url:
+        meta.capa_url, alterou = capa, True
+    if fundo and not meta.fundo_url:
+        meta.fundo_url, alterou = fundo, True
+
+    if detalhar and meta.detalhes_em is None and meta.titulo_id:
+        try:
+            detalhes = await psn.detalhes(meta.titulo_id)
+        except PSNIndisponivel:
+            detalhes = None
+        if detalhes is not None:
+            meta.capa_url = detalhes.get("capa") or meta.capa_url
+            meta.fundo_url = detalhes.get("fundo") or meta.fundo_url
+            meta.logo_url = detalhes.get("logo") or meta.logo_url
+            generos = detalhes.get("generos") or []
+            meta.generos = ",".join(generos)[:300]
+            meta.tema = tema_dos_generos(generos)
+            meta.detalhes_em = agora()
+            alterou = True
+
+    if detalhar and not meta.cor_base and meta.capa_url:
+        conteudo = await run_in_threadpool(baixar_imagem, reduzir_imagem_url(meta.capa_url, 256) or meta.capa_url)
+        if conteudo:
+            try:
+                cores = await run_in_threadpool(cores_da_imagem, conteudo)
+                meta.cor_base, meta.cor_destaque = cores["base"], cores["destaque"]
+                alterou = True
+            except Exception as erro:  # imagem corrompida ou formato estranho: fica o tema padrão
+                _log.warning("não extraiu cores de %s: %s", meta.titulo_id or meta.jogo_id, type(erro).__name__)
+
+    if alterou:
+        try:
+            db.commit()
+        except IntegrityError:
+            db.rollback()
+    return meta
+
+
+async def enriquecer_com_prazo(db: Session, psn: ProvedorPSN, jogos: list[Jogo], segundos: float = 18) -> bool:
+    """Completa os metadados de vários jogos até o prazo. Devolve True se todos ficaram completos."""
+    inicio = time.monotonic()
+    completo = True
+    for jogo in jogos:
+        meta = _buscar(db, jogo.id, jogo.titulo_id)
+        pronto = meta is not None and (meta.detalhes_em is not None or not meta.titulo_id) and (
+            meta.cor_base or not meta.capa_url
+        )
+        if pronto:
+            continue
+        if time.monotonic() - inicio > segundos:
+            completo = False
+            continue
+        await garantir_meta(
+            db, psn, nome=jogo.nome, jogo_id=jogo.id, titulo_id=jogo.titulo_id, plataforma=jogo.plataforma, capa=jogo.capa
+        )
+    return completo
+
+
+def aplicar_meta(db: Session, jogos: list[Jogo]) -> list[Jogo]:
+    """Põe tema, cores e fundo já conhecidos nos jogos (sem chamar a PSN)."""
+    ids = [j.id for j in jogos if j.id]
+    if not ids:
+        return jogos
+    metas = {m.jogo_id: m for m in db.scalars(select(JogoMeta).where(JogoMeta.jogo_id.in_(ids)))}
+    for jogo in jogos:
+        meta = metas.get(jogo.id)
+        if meta is None:
+            continue
+        jogo.capa = jogo.capa or meta.capa_url
+        jogo.fundo = meta.fundo_url
+        jogo.tema = meta.tema or "padrao"
+        jogo.cor_base = meta.cor_base
+        jogo.cor_destaque = meta.cor_destaque
+        jogo.titulo_id = jogo.titulo_id or meta.titulo_id
+    return jogos
+
+
+# ---------- Roteiro guardado ----------
+
+
+def roteiro_salvo(db: Session, jogo_id: str) -> Roteiro | None:
+    linha = db.get(RoteiroSalvo, jogo_id)
+    if linha is None:
+        return None
+    try:
+        return Roteiro.model_validate(json.loads(linha.dados))
+    except Exception:
+        return None
+
+
+def salvar_roteiro(db: Session, jogo_id: str, roteiro: Roteiro) -> None:
+    linha = db.get(RoteiroSalvo, jogo_id)
+    dados = roteiro.model_dump_json()
+    if linha is None:
+        db.add(RoteiroSalvo(jogo_id=jogo_id, dados=dados))
+    else:
+        linha.dados, linha.criado_em = dados, agora()
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+
+
+# ---------- Resumo de progresso (nível da rota) ----------
+
+XP_POR_NIVEL = {"bronze": 15, "prata": 30, "ouro": 90, "platina": 300}
+MARCOS_PLATINA = [1, 10, 25, 50, 100, 250, 500]
+
+
+def faixa_do_nivel(nivel: int) -> str:
+    # Da pedra bruta ao diamante, como na marca.
+    if nivel < 10:
+        return "Pedra bruta"
+    if nivel < 25:
+        return "Lapidado"
+    if nivel < 50:
+        return "Facetado"
+    return "Diamante"
+
+
+def montar_resumo(jogos: list[Jogo]) -> Resumo:
+    xp = 0
+    trofeus = 0
+    for j in jogos:
+        c = j.conquistados
+        xp += (
+            c.bronze * XP_POR_NIVEL["bronze"]
+            + c.prata * XP_POR_NIVEL["prata"]
+            + c.ouro * XP_POR_NIVEL["ouro"]
+            + c.platina * XP_POR_NIVEL["platina"]
+        )
+        trofeus += c.bronze + c.prata + c.ouro + c.platina
+    nivel = int((xp / 60) ** 0.5) + 1
+    platinas = sum(j.conquistados.platina for j in jogos)
+
+    candidatos = [j for j in jogos if j.total.platina > 0 and j.conquistados.platina == 0 and j.progresso > 0]
+    candidatos.sort(key=lambda j: j.progresso, reverse=True)
+    quase_la = []
+    for j in candidatos[:3]:
+        t, c = j.total, j.conquistados
+        faltam = (t.bronze + t.prata + t.ouro) - (c.bronze + c.prata + c.ouro)
+        quase_la.append(QuaseLa(jogo_id=j.id, nome=j.nome, capa=j.capa, progresso=j.progresso, faltam=max(faltam, 0)))
+
+    proximo = next((m for m in MARCOS_PLATINA if m > platinas), None)
+    horas = [j.horas for j in jogos if j.horas is not None]
+    return Resumo(
+        xp=xp,
+        nivel=nivel,
+        faixa=faixa_do_nivel(nivel),
+        xp_nivel=60 * (nivel - 1) ** 2,
+        xp_proximo=60 * nivel**2,
+        platinas=platinas,
+        jogos=len(jogos),
+        trofeus=trofeus,
+        horas=round(sum(horas), 1) if horas else None,
+        quase_la=quase_la,
+        proxima_conquista={"titulo": f"{proximo} platinas" if proximo and proximo > 1 else "Primeira platina", "meta": proximo, "atual": platinas}
+        if proximo
+        else None,
+    )

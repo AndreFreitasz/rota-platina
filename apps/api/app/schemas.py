@@ -8,6 +8,8 @@ Nivel = Literal["bronze", "prata", "ouro", "platina"]
 # ID online da PSN: 3 a 16 caracteres, letras, números, hífen e sublinhado.
 OnlineId = Annotated[str, StringConstraints(pattern=r"^[A-Za-z][A-Za-z0-9_-]{2,15}$")]
 JogoId = Annotated[str, StringConstraints(pattern=r"^NPWR\d{5}_\d{2}$")]
+TituloId = Annotated[str, StringConstraints(pattern=r"^[A-Z]{4}\d{5}$")]
+Tema = Literal["padrao", "terror", "fantasia", "acao", "esporte", "ludico", "retro", "narrativa"]
 Plataforma = Literal["PS5", "PS4", "PS3", "PSVITA", "PSPC"]
 
 
@@ -28,6 +30,14 @@ class Jogo(BaseModel):
     total: ContagemTrofeus
     atualizado_em: datetime | None = None
     guia_completo: bool = False
+    # Metadados: capa e horas vêm da lista de jogados da PSN; tema e fundo, da tabela de metadados.
+    titulo_id: str | None = None
+    capa: str | None = None
+    horas: float | None = None
+    fundo: str | None = None
+    tema: Tema | None = None
+    cor_base: str | None = None
+    cor_destaque: str | None = None
 
 
 class Trofeu(BaseModel):
@@ -122,9 +132,98 @@ class Usuario(BaseModel):
     email: str
     psn_online_id: str | None = None
     plano: Literal["gratis", "pro"] = "gratis"
+    avatar_url: str | None = None
+    fundo_url: str | None = None
+    bio: str | None = None
 
 
 class SessaoCriada(BaseModel):
     token: str
     expira_em: datetime
     usuario: Usuario
+
+
+# ---------- Metadados, busca e perfil ----------
+
+
+class MetaJogo(BaseModel):
+    jogo_id: str | None = None
+    titulo_id: str | None = None
+    nome: str
+    plataforma: str | None = None
+    capa: str | None = None
+    fundo: str | None = None
+    logo: str | None = None
+    cor_base: str = "#141824"
+    cor_destaque: str = "#8ec2ff"
+    tema: Tema = "padrao"
+    generos: list[str] = Field(default_factory=list)
+
+
+class ResultadoBusca(BaseModel):
+    titulo_id: str
+    nome: str
+    capa: str | None = None
+    plataformas: list[str] = Field(default_factory=list)
+    plataforma: str = "PS5"
+    na_biblioteca: bool = False
+
+
+class JogoDetalhe(BaseModel):
+    jogo: Jogo
+    meta: MetaJogo
+    trofeus: list[Trofeu]
+    na_biblioteca: bool
+
+
+class Platina(BaseModel):
+    jogo_id: str
+    nome: str
+    data: datetime | None = None
+    horas: float | None = None
+    trofeus: int = 0
+    meta: MetaJogo
+
+
+class Platinas(BaseModel):
+    platinas: list[Platina]
+    completo: bool
+
+
+class QuaseLa(BaseModel):
+    jogo_id: str
+    nome: str
+    capa: str | None = None
+    progresso: int
+    faltam: int
+
+
+class Resumo(BaseModel):
+    xp: int
+    nivel: int
+    faixa: str
+    xp_nivel: int
+    xp_proximo: int
+    platinas: int
+    jogos: int
+    trofeus: int
+    horas: float | None = None
+    quase_la: list[QuaseLa]
+    proxima_conquista: dict | None = None
+
+
+class OpcaoImagem(BaseModel):
+    url: str
+    rotulo: str
+
+
+class OpcoesPerfil(BaseModel):
+    avatares: list[OpcaoImagem]
+    fundos: list[OpcaoImagem]
+    completo: bool
+
+
+class PedidoPerfil(BaseModel):
+    avatar_url: Annotated[str, StringConstraints(max_length=500)] | None = None
+    fundo_url: Annotated[str, StringConstraints(max_length=500)] | None = None
+    bio: Annotated[str, StringConstraints(strip_whitespace=True, max_length=160)] | None = None

@@ -10,7 +10,16 @@ def test_cadastro_devolve_token_e_usuario(cliente):
     assert r.status_code == 201
     corpo = r.json()
     assert len(corpo["token"]) >= 40
-    assert corpo["usuario"] == {"id": corpo["usuario"]["id"], "nome": "Ana", "email": email, "psn_online_id": None, "plano": "gratis"}
+    assert corpo["usuario"] == {
+        "id": corpo["usuario"]["id"],
+        "nome": "Ana",
+        "email": email,
+        "psn_online_id": None,
+        "plano": "gratis",
+        "avatar_url": None,
+        "fundo_url": None,
+        "bio": None,
+    }
 
 
 def test_senha_e_token_nao_ficam_em_texto_no_banco(cliente):

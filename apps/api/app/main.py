@@ -1,6 +1,6 @@
 from contextlib import asynccontextmanager
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request, Response, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from slowapi import Limiter, _rate_limit_exceeded_handler
@@ -12,7 +12,17 @@ from app.config import Settings, get_settings
 from app.db import SessaoDB, UsuarioDB, banco, criar_tabelas
 from app.schemas import (
     Jogo,
+    JogoDetalhe,
     JogoId,
+    MetaJogo,
+    OpcaoImagem,
+    OpcoesPerfil,
+    PedidoPerfil,
+    Platina,
+    Platinas,
+    ResultadoBusca,
+    Resumo,
+    TituloId,
     PedidoCadastro,
     PedidoConectarPSN,
     PedidoEntrar,
@@ -26,9 +36,10 @@ from app.schemas import (
     Trofeu,
     Usuario,
 )
-from app.services import contas
+from app.services import contas, metadados
+from app.services.tema import url_de_imagem_permitida
 from app.services.especialista import Especialista, IAIndisponivel
-from app.services.psn import JogadorNaoEncontrado, PSNIndisponivel, ProvedorPSN, criar_provedor
+from app.services.psn import JogadorNaoEncontrado, JogoNaoEncontrado, PSNIndisponivel, ProvedorPSN, criar_provedor
 
 settings = get_settings()
 
@@ -136,7 +147,16 @@ def psn_da_conta(usuario: UsuarioDB = Depends(usuario_atual)) -> str:
 
 
 def _usuario(u: UsuarioDB) -> Usuario:
-    return Usuario(id=u.id, nome=u.nome, email=u.email, psn_online_id=u.psn_online_id, plano=u.plano)
+    return Usuario(
+        id=u.id,
+        nome=u.nome,
+        email=u.email,
+        psn_online_id=u.psn_online_id,
+        plano=u.plano,
+        avatar_url=u.avatar_url,
+        fundo_url=u.fundo_url,
+        bio=u.bio,
+    )
 
 
 # ---------- Respostas comuns ----------
@@ -163,6 +183,13 @@ async def _nao_encontrado(_: Request, __: JogadorNaoEncontrado):
 @app.exception_handler(PSNIndisponivel)
 async def _psn_fora(_: Request, __: PSNIndisponivel):
     return JSONResponse(status_code=503, content={"detail": "A PSN não respondeu. Tente de novo em instantes."})
+
+
+@app.exception_handler(JogoNaoEncontrado)
+async def _jogo_sem_trofeus(_: Request, __: JogoNaoEncontrado):
+    return JSONResponse(
+        status_code=404, content={"detail": "A PSN ainda não tem a lista de troféus desse jogo."}
+    )
 
 
 @app.exception_handler(IAIndisponivel)
@@ -260,26 +287,47 @@ def excluir_conta(
 
 
 @app.get("/eu/jogos", response_model=list[Jogo])
-async def meus_jogos(online_id: str = Depends(psn_da_conta), psn: ProvedorPSN = Depends(provedor)):
-    return await psn.jogos(online_id)
+async def meus_jogos(
+    online_id: str = Depends(psn_da_conta), psn: ProvedorPSN = Depends(provedor), db: Session = Depends(banco)
+):
+    return metadados.aplicar_meta(db, await psn.jogos(online_id))
 
 
 @app.get("/eu/jogos/{jogo_id}/trofeus", response_model=list[Trofeu])
 async def meus_trofeus(
     jogo_id: JogoId,
-    plataforma: Plataforma = "PS5",
+    plataforma: Plataforma | None = None,
     online_id: str = Depends(psn_da_conta),
     psn: ProvedorPSN = Depends(provedor),
 ):
+    if plataforma is None:
+        jogo = next((j for j in await psn.jogos(online_id) if j.id == jogo_id), None)
+        plataforma = (jogo.plataforma if jogo else None) or "PS5"
     return await psn.trofeus(online_id, jogo_id, plataforma)
 
 
-async def _jogo_e_trofeus(psn: ProvedorPSN, online_id: str, jogo_id: str, plataforma: str):
+async def _jogo_e_trofeus(db: Session, psn: ProvedorPSN, online_id: str, jogo_id: str):
+    """O jogo e os troféus: com o progresso do jogador se o jogo é dele, ou só a lista se veio da busca."""
     jogos = await psn.jogos(online_id)
     jogo = next((j for j in jogos if j.id == jogo_id), None)
-    if jogo is None:
-        raise HTTPException(404, "Esse jogo não está na sua lista de troféus.")
-    return jogo, await psn.trofeus(online_id, jogo_id, plataforma)
+    if jogo is not None:
+        return jogo, await psn.trofeus(online_id, jogo_id, jogo.plataforma or "PS5")
+    meta = metadados._buscar(db, jogo_id, None)
+    if meta is None or not meta.titulo_id:
+        raise HTTPException(404, "Abra esse jogo pela busca primeiro.")
+    plataforma = meta.plataforma or "PS5"
+    dados = await psn.trofeus_do_titulo(meta.titulo_id, plataforma)
+    trofeus = [Trofeu.model_validate(t) for t in dados["trofeus"]]
+    return _jogo_de_fora(jogo_id, meta.nome, plataforma, trofeus), trofeus
+
+
+def _jogo_de_fora(jogo_id: str, nome: str, plataforma: str, trofeus: list[Trofeu]) -> Jogo:
+    from app.schemas import ContagemTrofeus
+
+    total = ContagemTrofeus()
+    for t in trofeus:
+        setattr(total, t.nivel, getattr(total, t.nivel) + 1)
+    return Jogo(id=jogo_id, nome=nome, plataforma=plataforma if plataforma in ("PS5", "PS4") else None, conquistados=ContagemTrofeus(), total=total)
 
 
 @app.post("/guia/proximo-passo", response_model=ProximoPasso)
@@ -293,7 +341,7 @@ async def proximo_passo(
     psn: ProvedorPSN = Depends(provedor),
     ia: Especialista = Depends(especialista),
 ):
-    jogo, trofeus = await _jogo_e_trofeus(psn, online_id, pedido.jogo_id, pedido.plataforma)
+    jogo, trofeus = await _jogo_e_trofeus(db, psn, online_id, pedido.jogo_id)
     _gastar_cota(usuario, db)
     return await ia.proximo_passo(jogo, trofeus, pedido.capitulo, pedido.pergunta)
 
@@ -309,6 +357,152 @@ async def roteiro(
     psn: ProvedorPSN = Depends(provedor),
     ia: Especialista = Depends(especialista),
 ):
-    jogo, trofeus = await _jogo_e_trofeus(psn, online_id, pedido.jogo_id, pedido.plataforma)
+    # O roteiro é o mesmo para todos: gerado uma vez por jogo e guardado (rápido e sem gastar a IA de novo).
+    salvo = metadados.roteiro_salvo(db, pedido.jogo_id)
+    if salvo is not None:
+        return salvo
+    jogo, trofeus = await _jogo_e_trofeus(db, psn, online_id, pedido.jogo_id)
     _gastar_cota(usuario, db)
-    return await ia.roteiro(jogo, trofeus)
+    novo = await ia.roteiro(jogo, trofeus)
+    ids = {t.id for t in trofeus}
+    for etapa in novo.etapas:  # a IA às vezes cita troféus que não existem: ficam de fora
+        etapa.trofeus = [t for t in etapa.trofeus if t in ids]
+    metadados.salvar_roteiro(db, pedido.jogo_id, novo)
+    return novo
+
+
+# ---------- Metadados, busca, perfil e progresso ----------
+
+
+@app.get("/eu/jogos/{jogo_id}/meta", response_model=MetaJogo)
+async def meta_do_meu_jogo(
+    jogo_id: JogoId,
+    online_id: str = Depends(psn_da_conta),
+    psn: ProvedorPSN = Depends(provedor),
+    db: Session = Depends(banco),
+):
+    jogo = next((j for j in await psn.jogos(online_id) if j.id == jogo_id), None)
+    if jogo is None:
+        meta = metadados._buscar(db, jogo_id, None)
+        if meta is None:
+            raise HTTPException(404, "Esse jogo não está na sua lista de troféus.")
+        return metadados.para_schema(meta)
+    meta = await metadados.garantir_meta(
+        db, psn, nome=jogo.nome, jogo_id=jogo.id, titulo_id=jogo.titulo_id, plataforma=jogo.plataforma, capa=jogo.capa
+    )
+    return metadados.para_schema(meta)
+
+
+@app.get("/eu/resumo", response_model=Resumo)
+async def meu_resumo(online_id: str = Depends(psn_da_conta), psn: ProvedorPSN = Depends(provedor)):
+    return metadados.montar_resumo(await psn.jogos(online_id))
+
+
+@app.get("/eu/platinas", response_model=Platinas)
+async def minhas_platinas(
+    online_id: str = Depends(psn_da_conta), psn: ProvedorPSN = Depends(provedor), db: Session = Depends(banco)
+):
+    jogos = [j for j in await psn.jogos(online_id) if j.conquistados.platina > 0]
+    jogos.sort(key=lambda j: j.atualizado_em.timestamp() if j.atualizado_em else 0, reverse=True)
+    completo = await metadados.enriquecer_com_prazo(db, psn, jogos)
+    platinas = []
+    for j in jogos:
+        meta = metadados._buscar(db, j.id, j.titulo_id)
+        t = j.total
+        platinas.append(
+            Platina(
+                jogo_id=j.id,
+                nome=j.nome,
+                data=j.atualizado_em,
+                horas=j.horas,
+                trofeus=t.bronze + t.prata + t.ouro + t.platina,
+                meta=metadados.para_schema(meta) if meta else MetaJogo(nome=j.nome, capa=j.capa or j.icone, jogo_id=j.id),
+            )
+        )
+    return Platinas(platinas=platinas, completo=completo)
+
+
+@app.get("/jogos/buscar", response_model=list[ResultadoBusca])
+@limiter.limit("20/minute")
+async def buscar_jogos(
+    request: Request,
+    q: str = Query(min_length=2, max_length=60),
+    online_id: str = Depends(psn_da_conta),
+    psn: ProvedorPSN = Depends(provedor),
+    db: Session = Depends(banco),
+):
+    termo = " ".join(q.split())
+    resultados = await psn.buscar(termo)
+    meus = {j.titulo_id for j in await psn.jogos(online_id) if j.titulo_id}
+    saida = []
+    for r in resultados:
+        await metadados.garantir_meta(
+            db, psn, nome=r["nome"], titulo_id=r["titulo_id"], plataforma=r["plataforma"], capa=r.get("capa"),
+            fundo=r.get("fundo"), detalhar=False,
+        )
+        saida.append(ResultadoBusca(**{k: r.get(k) for k in ("titulo_id", "nome", "capa", "plataformas", "plataforma")}, na_biblioteca=r["titulo_id"] in meus))
+    return saida
+
+
+@app.get("/jogos/titulo/{titulo_id}", response_model=JogoDetalhe)
+@limiter.limit("30/minute")
+async def jogo_pelo_titulo(
+    request: Request,
+    titulo_id: TituloId,
+    online_id: str = Depends(psn_da_conta),
+    psn: ProvedorPSN = Depends(provedor),
+    db: Session = Depends(banco),
+):
+    meta = metadados._buscar(db, None, titulo_id)
+    plataforma = (meta.plataforma if meta else None) or ("PS4" if titulo_id.startswith("CUSA") else "PS5")
+    dados = await psn.trofeus_do_titulo(titulo_id, plataforma)
+    jogo_id = dados["jogo_id"]
+    meus = await psn.jogos(online_id)
+    meu = next((j for j in meus if j.id == jogo_id or j.titulo_id == titulo_id), None)
+    nome = (meu.nome if meu else None) or (meta.nome if meta else None) or titulo_id
+    meta = await metadados.garantir_meta(db, psn, nome=nome, jogo_id=jogo_id, titulo_id=titulo_id, plataforma=plataforma)
+    if meu is not None:
+        trofeus = await psn.trofeus(online_id, meu.id, meu.plataforma or plataforma)
+        jogo = metadados.aplicar_meta(db, [meu])[0]
+    else:
+        trofeus = [Trofeu.model_validate(t) for t in dados["trofeus"]]
+        jogo = metadados.aplicar_meta(db, [_jogo_de_fora(jogo_id, meta.nome, plataforma, trofeus)])[0]
+    return JogoDetalhe(jogo=jogo, meta=metadados.para_schema(meta), trofeus=trofeus, na_biblioteca=meu is not None)
+
+
+@app.get("/eu/perfil/opcoes", response_model=OpcoesPerfil)
+async def opcoes_do_perfil(
+    online_id: str = Depends(psn_da_conta), psn: ProvedorPSN = Depends(provedor), db: Session = Depends(banco)
+):
+    jogos = await psn.jogos(online_id)
+    avatares: list[OpcaoImagem] = []
+    avatar_psn = await psn.avatar(online_id)
+    if url_de_imagem_permitida(avatar_psn):
+        avatares.append(OpcaoImagem(url=avatar_psn, rotulo="Avatar da PSN"))
+    for j in jogos:
+        if url_de_imagem_permitida(j.capa) and len(avatares) < 25:
+            avatares.append(OpcaoImagem(url=j.capa, rotulo=j.nome))
+    # Fundos: platinados primeiro, depois os mais recentes. Completa os metadados até o prazo.
+    escolhidos = sorted(jogos, key=lambda j: (j.conquistados.platina > 0, j.atualizado_em.timestamp() if j.atualizado_em else 0), reverse=True)[:16]
+    completo = await metadados.enriquecer_com_prazo(db, psn, escolhidos, segundos=15)
+    fundos = []
+    for j in escolhidos:
+        meta = metadados._buscar(db, j.id, j.titulo_id)
+        if meta and url_de_imagem_permitida(meta.fundo_url):
+            fundos.append(OpcaoImagem(url=meta.fundo_url, rotulo=j.nome))
+    return OpcoesPerfil(avatares=avatares, fundos=fundos, completo=completo)
+
+
+@app.put("/eu/perfil", response_model=Usuario)
+def editar_perfil(pedido: PedidoPerfil, usuario: UsuarioDB = Depends(usuario_atual), db: Session = Depends(banco)):
+    # Só imagens hospedadas pela PlayStation: nada de links externos (rastreamento, conteúdo impróprio).
+    for campo in ("avatar_url", "fundo_url"):
+        valor = getattr(pedido, campo)
+        if campo in pedido.model_fields_set:
+            if valor and not url_de_imagem_permitida(valor):
+                raise HTTPException(422, "Escolha uma imagem da galeria do Rota Platina.")
+            setattr(usuario, campo, valor or None)
+    if "bio" in pedido.model_fields_set:
+        usuario.bio = pedido.bio or None
+    db.commit()
+    return _usuario(usuario)

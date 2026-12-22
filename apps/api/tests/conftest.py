@@ -22,9 +22,19 @@ def cliente():
 
 
 @pytest.fixture(autouse=True)
-def limites_zerados():
+def limites_zerados(cliente):
+    from sqlalchemy import delete
+
+    from app.db import CachePSN, FabricaDeSessao, JogoMeta, RoteiroSalvo
+    from app.services import cache
+
     limiter.reset()
     app.dependency_overrides.clear()
+    cache.esquecer_memoria()
+    with FabricaDeSessao() as db:  # cada teste começa sem roteiros, metadados e cache guardados
+        for tabela in (RoteiroSalvo, JogoMeta, CachePSN):
+            db.execute(delete(tabela))
+        db.commit()
     yield
     app.dependency_overrides.clear()
 
