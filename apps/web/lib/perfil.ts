@@ -11,7 +11,7 @@ function mesAno(data?: string | null): string {
   return new Date(data).toLocaleDateString("pt-BR", { month: "short", year: "numeric" });
 }
 
-// Perfil montado a partir dos jogos reais da conta. Horas e franquias ainda não vêm da API.
+// Perfil montado a partir dos jogos reais da conta. As horas vêm das estatísticas da PSN (só PS5).
 export function montarPerfil(jogos: Jogo[]): DadosPerfil {
   const platinados = jogos.filter((j) => j.conquistados.platina > 0);
   const total = platinados.length;
@@ -25,11 +25,14 @@ export function montarPerfil(jogos: Jogo[]): DadosPerfil {
       progresso: m <= total ? undefined : total / m,
     }));
 
+  const comHoras = jogos.filter((j) => (j.horas ?? 0) >= 1).sort((a, b) => (b.horas ?? 0) - (a.horas ?? 0));
+  const horas = Math.round(comHoras.reduce((soma, j) => soma + (j.horas ?? 0), 0));
+
   return {
     platinas: total,
     jogos: jogos.length,
-    horas: 0,
-    temHoras: false,
+    horas,
+    temHoras: comHoras.length > 0,
     estante: platinados.slice(0, 12).map((j, i) => ({
       nome: j.nome,
       data: mesAno(j.atualizado_em),
@@ -37,6 +40,6 @@ export function montarPerfil(jogos: Jogo[]): DadosPerfil {
       cor: CORES[i % CORES.length],
     })),
     conquistas,
-    horasPorJogo: [],
+    horasPorJogo: comHoras.slice(0, 8).map((j) => ({ nome: j.nome, horas: Math.round(j.horas ?? 0), platinado: j.conquistados.platina > 0 })),
   };
 }

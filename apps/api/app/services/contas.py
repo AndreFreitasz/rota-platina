@@ -129,6 +129,12 @@ def excluir_conta(db: Session, usuario: UsuarioDB) -> None:
     db.commit()
 
 
+def cota_de_ia_restante(db: Session, usuario: UsuarioDB, limite_por_dia: int) -> int:
+    """Quantas perguntas à IA a conta ainda tem hoje (UTC), sem gastar nenhuma."""
+    uso = db.scalar(select(UsoIA).where(UsoIA.usuario_id == usuario.id, UsoIA.dia == agora().date()))
+    return limite_por_dia - (uso.chamadas if uso else 0)
+
+
 def gastar_cota_de_ia(db: Session, usuario: UsuarioDB, limite_por_dia: int) -> int:
     """Conta uma pergunta à IA no dia de hoje (UTC). Devolve quantas ainda restam."""
     hoje = agora().date()

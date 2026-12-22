@@ -9,6 +9,7 @@ import colorsys
 import io
 import logging
 import re
+import time
 from typing import Any
 from urllib.parse import urlparse
 
@@ -21,15 +22,29 @@ _HOSTS_EXATOS = {"image.api.playstation.com"}
 _SUFIXOS = (".playstation.net",)
 
 
+_HOST_VALIDO = re.compile(r"^[a-z0-9.-]+$")
+_PROIBIDOS = set("\\\t\r\n \"'<>`{}|^")
+
+
 def url_de_imagem_permitida(url: str | None) -> bool:
-    if not url or len(url) > 500:
+    """https, só hosts da PlayStation, sem usuário, sem outra porta e sem caracteres que o navegador
+    leia diferente do Python (ex.: barra invertida em https://evil.com\\.playstation.net)."""
+    if not url or len(url) > 500 or any(c in _PROIBIDOS for c in url):
         return False
     try:
         partes = urlparse(url)
+        porta = partes.port
     except ValueError:
         return False
     host = (partes.hostname or "").lower()
-    if partes.scheme != "https" or partes.username or partes.password or partes.port not in (None, 443):
+    if (
+        partes.scheme != "https"
+        or partes.username
+        or partes.password
+        or porta not in (None, 443)
+        or "%" in partes.netloc
+        or not _HOST_VALIDO.fullmatch(host)
+    ):
         return False
     return host in _HOSTS_EXATOS or any(host.endswith(s) for s in _SUFIXOS)
 
@@ -131,7 +146,9 @@ def cores_da_imagem(conteudo: bytes) -> dict[str, str]:
     """Cor de base (escura, para o fundo do card) e de destaque (viva, para brilhos e textos)."""
     from PIL import Image
 
+    Image.MAX_IMAGE_PIXELS = 16_000_000  # acima disso o Pillow recusa (evita estourar a memória)
     with Image.open(io.BytesIO(conteudo)) as imagem:
+        imagem.draft("RGB", (128, 128))
         imagem = imagem.convert("RGB")
         imagem.thumbnail((96, 96))
         paleta = imagem.quantize(colors=8, method=Image.Quantize.MEDIANCUT)
@@ -164,6 +181,7 @@ def baixar_imagem(url: str, limite_bytes: int = 4_000_000) -> bytes | None:
     """Baixa uma imagem só de domínios da PlayStation, com limite de tamanho e tempo."""
     if not url_de_imagem_permitida(url):
         return None
+    fim = time.monotonic() + 10  # prazo do download inteiro, não só de cada etapa
     try:
         with httpx.Client(timeout=8, follow_redirects=False) as cliente:
             with cliente.stream("GET", url) as resposta:
@@ -174,10 +192,10 @@ def baixar_imagem(url: str, limite_bytes: int = 4_000_000) -> bytes | None:
                 partes = bytearray()
                 for pedaco in resposta.iter_bytes():
                     partes.extend(pedaco)
-                    if len(partes) > limite_bytes:
+                    if len(partes) > limite_bytes or time.monotonic() > fim:
                         return None
                 return bytes(partes)
-    except httpx.HTTPError as erro:
+    except (httpx.HTTPError, httpx.InvalidURL, ValueError) as erro:
         _log.warning("não baixou a imagem para o tema: %s", type(erro).__name__)
         return None
 

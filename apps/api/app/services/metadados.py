@@ -7,7 +7,7 @@ import logging
 import time
 
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -19,15 +19,25 @@ from app.services.tema import baixar_imagem, cores_da_imagem, reduzir_imagem_url
 _log = logging.getLogger("rota.meta")
 
 
+def _por_jogo(db: Session, jogo_id: str) -> JogoMeta | None:
+    return db.scalars(select(JogoMeta).where(JogoMeta.jogo_id == jogo_id)).first()
+
+
+def _por_titulo(db: Session, titulo_id: str) -> JogoMeta | None:
+    return db.scalars(select(JogoMeta).where(JogoMeta.titulo_id == titulo_id)).first()
+
+
 def _buscar(db: Session, jogo_id: str | None, titulo_id: str | None) -> JogoMeta | None:
-    condicoes = []
+    """O jogo_id (lista de troféus) manda. Pelo titulo_id só vale um registro sem jogo ou do mesmo jogo."""
     if jogo_id:
-        condicoes.append(JogoMeta.jogo_id == jogo_id)
+        meta = _por_jogo(db, jogo_id)
+        if meta is not None:
+            return meta
     if titulo_id:
-        condicoes.append(JogoMeta.titulo_id == titulo_id)
-    if not condicoes:
-        return None
-    return db.scalars(select(JogoMeta).where(or_(*condicoes))).first()
+        meta = _por_titulo(db, titulo_id)
+        if meta is not None and (not jogo_id or meta.jogo_id in (None, jogo_id)):
+            return meta
+    return None
 
 
 def para_schema(meta: JogoMeta) -> MetaJogo:
@@ -60,11 +70,24 @@ async def garantir_meta(
     capa: str | None = None,
     fundo: str | None = None,
     detalhar: bool = True,
+    vinculo_da_psn: bool = False,
 ) -> JogoMeta:
-    """Acha ou cria os metadados do jogo; se pedido, completa com detalhes da PS Store e as cores da capa."""
+    """Acha ou cria os metadados do jogo; se pedido, completa com detalhes da PS Store e as cores da capa.
+
+    vinculo_da_psn: o par jogo_id/titulo_id veio da própria PSN (troféus do título), não da junção por nome.
+    Só nesse caso um vínculo antigo do mesmo título com outro jogo é desfeito."""
     meta = _buscar(db, jogo_id, titulo_id)
+    titulo_livre = titulo_id
+    if titulo_id:
+        dono = _por_titulo(db, titulo_id)
+        if dono is not None and dono is not meta:
+            if vinculo_da_psn and dono.jogo_id and dono.jogo_id != jogo_id:
+                dono.titulo_id = None  # o vínculo antigo era da junção por nome e estava errado
+                db.flush()
+            else:
+                titulo_livre = None  # o título já é de outro jogo: não liga os dois
     if meta is None:
-        meta = JogoMeta(jogo_id=jogo_id, titulo_id=titulo_id, nome=nome[:200], plataforma=plataforma)
+        meta = JogoMeta(jogo_id=jogo_id, titulo_id=titulo_livre, nome=nome[:200], plataforma=plataforma)
         db.add(meta)
         try:
             db.commit()
@@ -74,7 +97,7 @@ async def garantir_meta(
             if meta is None:
                 raise
     alterou = False
-    for campo, valor in (("jogo_id", jogo_id), ("titulo_id", titulo_id), ("plataforma", plataforma)):
+    for campo, valor in (("jogo_id", jogo_id), ("titulo_id", titulo_livre), ("plataforma", plataforma)):
         if valor and not getattr(meta, campo):
             setattr(meta, campo, valor)
             alterou = True
@@ -158,19 +181,26 @@ def aplicar_meta(db: Session, jogos: list[Jogo]) -> list[Jogo]:
 # ---------- Roteiro guardado ----------
 
 
+# Sobe quando o jeito de gerar o roteiro muda: os guardados com versão antiga são gerados de novo.
+VERSAO_ROTEIRO = 2
+
+
 def roteiro_salvo(db: Session, jogo_id: str) -> Roteiro | None:
     linha = db.get(RoteiroSalvo, jogo_id)
     if linha is None:
         return None
     try:
-        return Roteiro.model_validate(json.loads(linha.dados))
+        dados = json.loads(linha.dados)
+        if not isinstance(dados, dict) or dados.get("versao") != VERSAO_ROTEIRO:
+            return None
+        return Roteiro.model_validate(dados["roteiro"])
     except Exception:
         return None
 
 
 def salvar_roteiro(db: Session, jogo_id: str, roteiro: Roteiro) -> None:
     linha = db.get(RoteiroSalvo, jogo_id)
-    dados = roteiro.model_dump_json()
+    dados = json.dumps({"versao": VERSAO_ROTEIRO, "roteiro": roteiro.model_dump(mode="json")}, ensure_ascii=False)
     if linha is None:
         db.add(RoteiroSalvo(jogo_id=jogo_id, dados=dados))
     else:
@@ -192,9 +222,9 @@ def faixa_do_nivel(nivel: int) -> str:
     if nivel < 10:
         return "Pedra bruta"
     if nivel < 25:
-        return "Lapidado"
+        return "Lapidada"
     if nivel < 50:
-        return "Facetado"
+        return "Facetada"
     return "Diamante"
 
 
@@ -214,12 +244,16 @@ def montar_resumo(jogos: list[Jogo]) -> Resumo:
     platinas = sum(j.conquistados.platina for j in jogos)
 
     candidatos = [j for j in jogos if j.total.platina > 0 and j.conquistados.platina == 0 and j.progresso > 0]
-    candidatos.sort(key=lambda j: j.progresso, reverse=True)
-    quase_la = []
-    for j in candidatos[:3]:
+
+    def faltam(j: Jogo) -> int:
         t, c = j.total, j.conquistados
-        faltam = (t.bronze + t.prata + t.ouro) - (c.bronze + c.prata + c.ouro)
-        quase_la.append(QuaseLa(jogo_id=j.id, nome=j.nome, capa=j.capa, progresso=j.progresso, faltam=max(faltam, 0)))
+        return max((t.bronze + t.prata + t.ouro) - (c.bronze + c.prata + c.ouro), 0)
+
+    # Menos troféus faltando primeiro (é o que motiva); no empate, o de maior porcentagem.
+    candidatos.sort(key=lambda j: (faltam(j), -j.progresso))
+    quase_la = [
+        QuaseLa(jogo_id=j.id, nome=j.nome, capa=j.capa, progresso=j.progresso, faltam=faltam(j)) for j in candidatos[:3]
+    ]
 
     proximo = next((m for m in MARCOS_PLATINA if m > platinas), None)
     horas = [j.horas for j in jogos if j.horas is not None]

@@ -322,7 +322,7 @@ Testes de API usam provedores falsos de PSN e IA que contam chamadas. Nunca a PS
 
 ## Riscos e dúvidas
 
-- **API da PSN muda.** A busca da PSNAWP usa uma consulta do app PlayStation para Android, com hash e versão fixos. Se a Sony mudar, a busca para. A própria documentação marca uma busca antiga como "It does not work as of now". Defesa: busca atrás do provedor trocável; se falhar, o campo mostra "Busca fora do ar" e o resto do app segue.
+- **API da PSN muda.** A busca da PSNAWP usa uma consulta do app PlayStation para Android, com hash e versão fixos. Se a Sony mudar, a busca para. A documentação de uma das classes de busca da PSNAWP já traz o aviso "It does not work as of now". Defesa: busca atrás do provedor trocável; se falhar, o campo mostra "Busca fora do ar" e o resto do app segue.
 - **Formato de `get_details()` não está documentado.** A documentação aponta só um JSON de exemplo externo. Antes de construir, fazer 1 chamada real e confirmar gêneros e mídias. Os nomes de papel das mídias (`BACKGROUND` etc.) também vêm de respostas reais: a documentação só diz que `role` é texto. Papel desconhecido não pode quebrar a tela.
 - **Troféus de jogo fora da biblioteca.** A documentação da PSNAWP avisa que a PSN só devolve o ID de troféus do jogo para uma conta que já jogou. Alguns jogos vão ficar sem troféus nem roteiro. Se a conta do servidor virar uma conta dedicada e vazia (pergunta 2), a 3ª tentativa deixa de ajudar.
 - **Ligar a biblioteca à PS Store** é por nome, e pelo title_id quando o `title_stats` trouxer. Remasters e edições podem trazer a arte errada. Na dúvida, fica só o ícone de troféus.
@@ -354,7 +354,7 @@ Fontes consultadas (documentação da PSNAWP):
 
 ## Perguntas para o André
 
-1. **Foto de perfil:** upload de foto própria, ou escolha entre o avatar da PSN e artes dos jogos? *Recomendação: escolha (avatar da PSN + artes) nesta entrega.* Upload exige armazenamento de arquivos, moderação de imagem e mais cuidado com a LGPD. Pode vir depois.
+1. ~~**Foto de perfil:**~~ *Respondida em 22/12: escolha entre o avatar da PSN e as artes dos jogos, sem upload.* Upload de foto própria, ou escolha entre o avatar da PSN e artes dos jogos? *Recomendação: escolha (avatar da PSN + artes) nesta entrega.* Upload exige armazenamento de arquivos, moderação de imagem e mais cuidado com a LGPD. Pode vir depois.
 2. **Conta PSN do servidor:** criar uma conta PSN só para o Rota e trocar o `RP_PSN_NPSSO` na Vercel? *Recomendação: sim, antes de abrir o cadastro para mais gente.* Hoje é a sua conta pessoal, e a PSNAWP avisa que uso excessivo pode levar a banimento. Você mesmo troca a variável na Vercel; o NPSSO não passa pelo chat.
 3. **Quando houver Pro:** busca, tema por jogo e celebração ficam no Grátis? *Recomendação: sim, é o que faz a pessoa voltar.* A "estante animada" que o `produto.md` reserva ao Pro pode ser movimento extra nos cards (brilho contínuo, por exemplo), não o tema em si.
 
@@ -364,18 +364,20 @@ Fontes consultadas (documentação da PSNAWP):
 - **Cache agressivo no banco e limites por conta**, mais um contador global (250 a cada 15 min) e no máximo 2 chamadas novas à PSN por rota. Motivo: o NPSSO é da conta pessoal do André, e o limite da PSNAWP (1 chamada a cada 3 s) vale por processo, não para a Vercel inteira.
 - **Tema por jogo:** cores extraídas da capa no servidor, fonte de um catálogo próprio OFL escolhida pelos gêneros da PS Store, e a imagem de fundo do jogo. Tudo guardado numa tabela de metadados por jogo. A fonte do tema só vai nos títulos, para não prejudicar a leitura.
 - **Gamificação inicial:** XP por troféu (bronze 15, prata 30, ouro 90, platina 300), barra até o próximo nível, "Quase lá", próxima conquista de quantidade de platinas e horas por jogo.
-- **Curva de nível 50 × n × (n − 1) e faixas Pedra bruta, Lapidada, Facetada e Diamante.** Motivo: o 1º nível chega rápido, uma platina vale uma boa parte da barra, e os nomes seguem o conceito da marca.
+- **Curva de nível: o nível n começa em 60 × (n − 1)² XP** (no código, `metadados.py`), com as faixas Pedra bruta (até o 9), Lapidada (até o 24), Facetada (até o 49) e Diamante. *Mudou na construção:* a proposta era 50 × n × (n − 1), mas a curva quadrática dá números parecidos no começo e fica mais lenta em contas com centenas de jogos, onde a de cima subiria rápido demais.
 - **Nível próprio, não o oficial da PSN.** Motivo: sai de 1 chamada (`trophy_summary`) e pode crescer depois com outras fontes de XP. A tela deixa claro que é o nível do Rota.
 - **Roteiro da IA guardado no banco por jogo**, para abrir na hora e não gastar a IA de novo. Ele é gerado sem o progresso de ninguém e serve a todas as contas.
-- **Próximo passo guardado por conta e jogo.** A IA só é chamada em evento novo (passo feito, pergunta, troféu novo).
-- **Imagens só de domínios da PlayStation**, validadas no servidor (CSP e validação ao salvar foto e fundo). O cliente nunca manda URL.
+- **Próximo passo guardado no aparelho, por jogo** (`localStorage`), junto com os últimos 8 passos marcados como feitos, que vão para a IA como dado. A IA só é chamada na primeira abertura, ao marcar um passo como feito, ao escolher o capítulo ou ao perguntar. *Mudou na construção:* guardar no servidor fica para quando houver sincronização entre aparelhos.
+- **Imagens só de domínios da PlayStation**, validadas no servidor (CSP e validação ao salvar foto e fundo). *Mudou na construção:* o cliente manda a URL escolhida na galeria, e o servidor só aceita https em `image.api.playstation.com` e `*.playstation.net`, sem usuário na URL e sem outra porta.
 - **Foto: avatar da PSN + artes dos jogos, sem upload**, até a resposta da pergunta 1.
 - **Tudo liberado nos dois planos** até o Pro existir.
 - **"h jogadas" no lugar de "h até platinar"**, porque a PSN não dá o segundo.
 - **Primeiro acesso não celebra platinas antigas.** Elas continuam disponíveis na estante.
 - **`/platina/` vira a celebração de um jogo platinado de verdade**, com `?id=`. Dados fixos só no modo demonstração.
-- **Só tabelas novas no banco**, nenhuma coluna nova em `usuarios`, porque ainda não há Alembic.
+- **Tabelas novas e 3 colunas em `usuarios`** (`avatar_url`, `fundo_url`, `bio`). *Mudou na construção:* sem Alembic, uma migração mínima em `db._migrar()` acrescenta só as colunas que faltam (`ALTER TABLE ... ADD COLUMN`), no SQLite e no Postgres.
 - **Busca sem preço**, para não mostrar valor desatualizado nem parecer loja.
+- **Platina nova aparece como aviso no Início** ("Platina nova"), que abre a celebração. Não abre sozinha, para não interromper quem só quer ver o próximo passo.
+- **Fontes dos temas:** Cinzel (fantasia), Bebas Neue (ação), Special Elite (terror), Russo One (esporte), Fredoka (lúdico), Press Start 2P (retrô), Playfair Display (narrativa) e Inter Tight (padrão). Todas OFL e empacotadas, nunca a fonte oficial do jogo.
 
 ## Métrica de sucesso
 

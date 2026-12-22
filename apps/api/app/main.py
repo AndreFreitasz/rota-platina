@@ -39,7 +39,15 @@ from app.schemas import (
 from app.services import contas, metadados
 from app.services.tema import url_de_imagem_permitida
 from app.services.especialista import Especialista, IAIndisponivel
-from app.services.psn import JogadorNaoEncontrado, JogoNaoEncontrado, PSNIndisponivel, ProvedorPSN, criar_provedor
+from app.services.psn import (
+    CotaPSNEsgotada,
+    JogadorNaoEncontrado,
+    JogoNaoEncontrado,
+    PSNIndisponivel,
+    ProvedorPSN,
+    conta_atual,
+    criar_provedor,
+)
 
 settings = get_settings()
 
@@ -69,6 +77,8 @@ app = FastAPI(
     title="Rota Platina API",
     version="0.2.0",
     docs_url="/docs" if settings.modo_demo_psn else None,
+    redoc_url=None,
+    openapi_url="/openapi.json" if settings.modo_demo_psn else None,
     lifespan=ciclo_de_vida,
 )
 app.state.limiter = limiter
@@ -127,10 +137,20 @@ def usuario_atual(sessao: tuple[UsuarioDB, SessaoDB] = Depends(sessao_atual)) ->
     return sessao[0]
 
 
-def _gastar_cota(usuario: UsuarioDB, db: Session) -> None:
+def _conferir_ia(usuario: UsuarioDB, db: Session) -> None:
+    """Antes de consultar a PSN: a conta pode usar a IA e ainda tem cota hoje? (não gasta nada)"""
     liberados = settings.emails_com_ia
     if liberados and usuario.email not in liberados:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "O Especialista ainda não está liberado para a sua conta.")
+    if contas.cota_de_ia_restante(db, usuario, settings.limite_ia_por_dia) <= 0:
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            f"Você usou as {settings.limite_ia_por_dia} perguntas de hoje ao Especialista. Amanhã tem mais.",
+        )
+
+
+def _gastar_cota(usuario: UsuarioDB, db: Session) -> None:
+    _conferir_ia(usuario, db)
     try:
         contas.gastar_cota_de_ia(db, usuario, settings.limite_ia_por_dia)
     except contas.CotaDeIAEsgotada:
@@ -140,7 +160,9 @@ def _gastar_cota(usuario: UsuarioDB, db: Session) -> None:
         ) from None
 
 
-def psn_da_conta(usuario: UsuarioDB = Depends(usuario_atual)) -> str:
+async def psn_da_conta(usuario: UsuarioDB = Depends(usuario_atual)) -> str:
+    # async de propósito: a conta marcada aqui vale para o resto do pedido (cota de consultas à PSN).
+    conta_atual.set(usuario.id)
     if not usuario.psn_online_id:
         raise HTTPException(status.HTTP_409_CONFLICT, "Conecte sua ID da PSN para ver os guias.")
     return usuario.psn_online_id
@@ -177,6 +199,14 @@ async def _nao_encontrado(_: Request, __: JogadorNaoEncontrado):
     return JSONResponse(
         status_code=404,
         content={"detail": "Não achamos essa ID, ou os troféus dela estão privados."},
+    )
+
+
+@app.exception_handler(CotaPSNEsgotada)
+async def _cota_psn(_: Request, __: CotaPSNEsgotada):
+    return JSONResponse(
+        status_code=429,
+        content={"detail": "Você fez muitas consultas novas à PSN na última hora. Tente de novo daqui a pouco."},
     )
 
 
@@ -257,7 +287,9 @@ def eu(usuario: UsuarioDB = Depends(usuario_atual)):
 
 
 @app.put("/eu/psn", response_model=Usuario)
+@limiter.limit("5/hour")
 async def conectar_psn(
+    request: Request,
     pedido: PedidoConectarPSN,
     usuario: UsuarioDB = Depends(usuario_atual),
     db: Session = Depends(banco),
@@ -341,9 +373,10 @@ async def proximo_passo(
     psn: ProvedorPSN = Depends(provedor),
     ia: Especialista = Depends(especialista),
 ):
+    _conferir_ia(usuario, db)
     jogo, trofeus = await _jogo_e_trofeus(db, psn, online_id, pedido.jogo_id)
     _gastar_cota(usuario, db)
-    return await ia.proximo_passo(jogo, trofeus, pedido.capitulo, pedido.pergunta)
+    return await ia.proximo_passo(jogo, trofeus, pedido.capitulo, pedido.pergunta, pedido.feitos)
 
 
 @app.post("/guia/roteiro", response_model=Roteiro)
@@ -361,6 +394,7 @@ async def roteiro(
     salvo = metadados.roteiro_salvo(db, pedido.jogo_id)
     if salvo is not None:
         return salvo
+    _conferir_ia(usuario, db)
     jogo, trofeus = await _jogo_e_trofeus(db, psn, online_id, pedido.jogo_id)
     _gastar_cota(usuario, db)
     novo = await ia.roteiro(jogo, trofeus)
@@ -432,6 +466,8 @@ async def buscar_jogos(
     db: Session = Depends(banco),
 ):
     termo = " ".join(q.split())
+    if len(termo) < 2:
+        raise HTTPException(422, "Digite pelo menos 2 letras.")
     resultados = await psn.buscar(termo)
     meus = {j.titulo_id for j in await psn.jogos(online_id) if j.titulo_id}
     saida = []
@@ -453,14 +489,20 @@ async def jogo_pelo_titulo(
     psn: ProvedorPSN = Depends(provedor),
     db: Session = Depends(banco),
 ):
-    meta = metadados._buscar(db, None, titulo_id)
+    meta = metadados._por_titulo(db, titulo_id)
+    meus = await psn.jogos(online_id)
+    # Só títulos que já apareceram numa busca (ficam nos metadados) ou da biblioteca: um ID inventado
+    # não vira consulta à PSN.
+    if meta is None and all(j.titulo_id != titulo_id for j in meus):
+        raise HTTPException(404, "Abra esse jogo pela busca primeiro.")
     plataforma = (meta.plataforma if meta else None) or ("PS4" if titulo_id.startswith("CUSA") else "PS5")
     dados = await psn.trofeus_do_titulo(titulo_id, plataforma)
     jogo_id = dados["jogo_id"]
-    meus = await psn.jogos(online_id)
     meu = next((j for j in meus if j.id == jogo_id or j.titulo_id == titulo_id), None)
     nome = (meu.nome if meu else None) or (meta.nome if meta else None) or titulo_id
-    meta = await metadados.garantir_meta(db, psn, nome=nome, jogo_id=jogo_id, titulo_id=titulo_id, plataforma=plataforma)
+    meta = await metadados.garantir_meta(
+        db, psn, nome=nome, jogo_id=jogo_id, titulo_id=titulo_id, plataforma=plataforma, vinculo_da_psn=True
+    )
     if meu is not None:
         trofeus = await psn.trofeus(online_id, meu.id, meu.plataforma or plataforma)
         jogo = metadados.aplicar_meta(db, [meu])[0]
@@ -493,15 +535,35 @@ async def opcoes_do_perfil(
     return OpcoesPerfil(avatares=avatares, fundos=fundos, completo=completo)
 
 
+async def _galeria(usuario: UsuarioDB, psn: ProvedorPSN, db: Session) -> set[str]:
+    """Todas as imagens que a conta pode escolher: o avatar da PSN e as artes dos jogos dela."""
+    if not usuario.psn_online_id:
+        return set()
+    conta_atual.set(usuario.id)
+    jogos = await psn.jogos(usuario.psn_online_id)
+    urls = {await psn.avatar(usuario.psn_online_id)} | {j.capa for j in jogos}
+    for j in jogos:
+        meta = metadados._buscar(db, j.id, j.titulo_id)
+        if meta is not None:
+            urls |= {meta.capa_url, meta.fundo_url}
+    return {u for u in urls if url_de_imagem_permitida(u)}
+
+
 @app.put("/eu/perfil", response_model=Usuario)
-def editar_perfil(pedido: PedidoPerfil, usuario: UsuarioDB = Depends(usuario_atual), db: Session = Depends(banco)):
-    # Só imagens hospedadas pela PlayStation: nada de links externos (rastreamento, conteúdo impróprio).
-    for campo in ("avatar_url", "fundo_url"):
-        valor = getattr(pedido, campo)
-        if campo in pedido.model_fields_set:
-            if valor and not url_de_imagem_permitida(valor):
-                raise HTTPException(422, "Escolha uma imagem da galeria do Rota Platina.")
-            setattr(usuario, campo, valor or None)
+async def editar_perfil(
+    pedido: PedidoPerfil,
+    usuario: UsuarioDB = Depends(usuario_atual),
+    db: Session = Depends(banco),
+    psn: ProvedorPSN = Depends(provedor),
+):
+    # Só imagens da galeria da própria conta (avatar da PSN e artes dos seus jogos), nunca uma URL qualquer.
+    imagens = {c: getattr(pedido, c) for c in ("avatar_url", "fundo_url") if c in pedido.model_fields_set}
+    escolhidas = {v for v in imagens.values() if v}
+    if escolhidas:
+        if not all(url_de_imagem_permitida(v) for v in escolhidas) or not escolhidas <= await _galeria(usuario, psn, db):
+            raise HTTPException(422, "Escolha uma imagem da galeria do Rota Platina.")
+    for campo, valor in imagens.items():
+        setattr(usuario, campo, valor or None)
     if "bio" in pedido.model_fields_set:
         usuario.bio = pedido.bio or None
     db.commit()

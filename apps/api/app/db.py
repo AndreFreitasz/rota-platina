@@ -92,6 +92,16 @@ class RoteiroSalvo(Base):
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
 
 
+class ContadorPSN(Base):
+    """Contadores de chamadas à PSN por janela de tempo, somados de forma atômica entre instâncias."""
+
+    __tablename__ = "contador_psn"
+
+    chave: Mapped[str] = mapped_column(String(120), primary_key=True)
+    n: Mapped[int] = mapped_column(Integer, default=0)
+    expira_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+
+
 class CachePSN(Base):
     """Respostas da PSN guardadas por um tempo, para valer entre instâncias sem servidor."""
 

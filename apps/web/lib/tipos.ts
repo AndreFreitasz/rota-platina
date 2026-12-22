@@ -17,6 +17,87 @@ export interface Jogo {
   total: Contagem;
   guia_completo?: boolean;
   atualizado_em?: string | null;
+  titulo_id?: string | null;
+  capa?: string | null;
+  horas?: number | null;
+  fundo?: string | null;
+  tema?: Tema | null;
+  cor_base?: string | null;
+  cor_destaque?: string | null;
+}
+
+export type Tema = "padrao" | "terror" | "fantasia" | "acao" | "esporte" | "ludico" | "retro" | "narrativa";
+
+export interface MetaJogo {
+  jogo_id?: string | null;
+  titulo_id?: string | null;
+  nome: string;
+  plataforma?: string | null;
+  capa?: string | null;
+  fundo?: string | null;
+  logo?: string | null;
+  cor_base: string;
+  cor_destaque: string;
+  tema: Tema;
+  generos: string[];
+}
+
+export interface ResultadoBusca {
+  titulo_id: string;
+  nome: string;
+  capa?: string | null;
+  plataformas: string[];
+  plataforma: string;
+  na_biblioteca: boolean;
+}
+
+export interface JogoDetalhe {
+  jogo: Jogo;
+  meta: MetaJogo;
+  trofeus: Trofeu[];
+  na_biblioteca: boolean;
+}
+
+export interface Platina {
+  jogo_id: string;
+  nome: string;
+  data?: string | null;
+  horas?: number | null;
+  trofeus: number;
+  meta: MetaJogo;
+}
+
+export interface QuaseLa {
+  jogo_id: string;
+  nome: string;
+  capa?: string | null;
+  progresso: number;
+  faltam: number;
+}
+
+export interface Resumo {
+  xp: number;
+  nivel: number;
+  faixa: string;
+  xp_nivel: number;
+  xp_proximo: number;
+  platinas: number;
+  jogos: number;
+  trofeus: number;
+  horas?: number | null;
+  quase_la: QuaseLa[];
+  proxima_conquista?: { titulo: string; meta: number; atual: number } | null;
+}
+
+export interface OpcaoImagem {
+  url: string;
+  rotulo: string;
+}
+
+export interface OpcoesPerfil {
+  avatares: OpcaoImagem[];
+  fundos: OpcaoImagem[];
+  completo: boolean;
 }
 
 export interface Trofeu {
@@ -27,6 +108,9 @@ export interface Trofeu {
   conquistado: boolean;
   progresso?: string | null;
   perdivel?: boolean;
+  icone?: string | null;
+  raridade?: number | null;
+  conquistado_em?: string | null;
 }
 
 export interface ProximoPasso {
@@ -60,6 +144,9 @@ export interface Usuario {
   email: string;
   psn_online_id: string | null;
   plano: "gratis" | "pro";
+  avatar_url?: string | null;
+  fundo_url?: string | null;
+  bio?: string | null;
 }
 
 export interface SessaoCriada {

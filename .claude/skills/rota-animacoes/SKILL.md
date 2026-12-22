@@ -15,6 +15,10 @@ Rápido para responder, devagar para celebrar. O movimento conta a rota: do bron
 | `duracao.transicao` | 0,32 s | Card entrando, aba trocando, painel abrindo |
 | `duracao.rota` | 0,64 s | Barra ou anel de progresso correndo |
 | `duracao.platina` | 1,2 s | Só o momento da platina |
+| `duracao.arte` | 0,9 s | Arte do jogo assentando atrás de um card |
+| `duracao.palco` | 2,6 s | Arte aproximando na celebração |
+| `duracao.faisca` | 2,4 s | Uma faísca subindo |
+| `curva.travessia` | `[0, 0, 1, 1]` | Velocidade constante: reflexos que atravessam |
 | `curva.saida` | `[0.2, 0.8, 0.2, 1]` | Padrão de tudo |
 | `curva.enfase` | `[0.2, 1.2, 0.3, 1]` | Passo leve além do alvo, só em celebração |
 | `mola` | rigidez 420, amortecimento 36 | Indicador de aba, elementos que seguem o dedo |
@@ -89,18 +93,26 @@ Fundo da aba ativa com `layoutId="aba-ativa"` e `mola`. O conteúdo troca com `A
 Já implementado em `app/jogo/page.tsx` (passos 1 e 2).
 
 ### Celebração da platina (`components/Celebracao.tsx`)
-Sequência fixa, em segundos:
+Só para jogos platinados, com a arte, as cores e a fonte do jogo. A sequência fica em `sequenciaPlatina` (`lib/movimento.ts`); a página (`app/platina/page.tsx`) só monta a celebração com a arte decodificada (espera até 800 ms).
 
 | t | O quê | Como |
 |---|---|---|
-| 0,00 | Fundo azul acende | `opacity 0 → 1` |
-| 0,15 | Diamante gira e cresce | `scale 0.4 → 1`, `rotate -45 → 0`, `molaPlatina` |
-| 0,40 | Raios aparecem | `opacity` e `scale 0.8 → 1` |
-| 0,60 | Nome da platina sobe | `y 16 → 0`, texto com `brilho-platina` |
-| 0,90 | Números, um a um | escalonados em 0,08 s |
-| 1,40 | Conquista de franquia (se houver) | `y 16 → 0` |
+| 0,00 | Arte do jogo acende e assenta (sem arte: fundo na cor do jogo) | `opacity 0 → 1`, `scale 1.14 → 1`, `duracao.palco`, `curva.saida`; começa no `onLoad` da imagem |
+| 0,15 | Diamante gira e cresce | `scale 0.4 → 1`, `rotate -45 → 0`, `molaPlatina`; opacidade em tween `duracao.transicao` |
+| 0,40 | Raios na cor do jogo | `opacity` e `scale 0.8 → 1`; o giro contínuo usa a propriedade CSS `rotate`, nunca `transform` (o Motion já usa `transform`) |
+| 0,55 | Reflexo atravessa a arte, uma vez (só com arte) | `x -120% → 120%`, `opacity [0, 1, 0]`, `duracao.rota`, `curva.travessia` |
+| 0,60 | Nome do jogo sobe, na fonte do tema | `y 16 → 0` |
+| 0,90 | Números, um a um | `y 16 → 0`, escalonados em `escalonamentoCelebracao` (0,08 s) |
+| 1,40 | Conquista (se houver) | `y 16 → 0` |
+| 1,80 | Botão "Ver na minha estante" | `opacity 0 → 1` |
+| 2,10 | Faíscas (6, uma a cada `escalonamentoFaiscas` = 0,35 s, repetem 1 vez) | `y 12 → -48`, `scale 0.6 → 1`, `opacity [0, 1, 0]`, `duracao.faisca` |
 
-Com `reduzir`, tudo aparece de uma vez, sem giro nem raios em movimento. A celebração só toca uma vez por platina nova (guarde o `jogoId` já celebrado).
+Com `reduzir`, tudo aparece de uma vez: sem reflexo, sem faíscas, raios parados, brilho do diamante estático. A celebração automática só toca uma vez por platina nova (`lib/celebradas.ts`; no primeiro acesso as platinas antigas entram como já vistas).
+
+### Brilho e carregamento
+- Brilho do emblema: um halo num `::before` que pulsa só na `opacity` (`.emblema-brilho`). Nunca anime `filter`.
+- Carregando: a faixa clara é um `::after` que anda com `transform: translateX`. Nunca anime `background-position`.
+- Nada de `backdrop-filter` em elementos que se movem ou ficam sobre uma arte que se move: use fundo mais opaco.
 
 ### Conquista do perfil (franquia completa, 10/25/50/100 platinas)
 Versão curta da celebração, dentro do card: emblema com `molaPlatina` (`scale 0.6 → 1`), um brilho que passa uma vez (`x` de −100% a 100% num pseudo-elemento com gradiente, `duracao.platina`) e o texto subindo em 0,3 s. Conquistas bloqueadas ficam em 40% de opacidade, sem animação.

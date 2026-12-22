@@ -1,5 +1,20 @@
 import { jogosExemplo, passosExemplo, resumoExemplo, roteiroExemplo } from "./exemplo";
-import type { EtapaRoteiro, Jogo, Nivel, ProximoPasso, ResumoRoteiro, SessaoCriada, Trofeu, Usuario } from "./tipos";
+import type {
+  EtapaRoteiro,
+  Jogo,
+  JogoDetalhe,
+  MetaJogo,
+  Nivel,
+  OpcoesPerfil,
+  Platina,
+  ProximoPasso,
+  ResultadoBusca,
+  Resumo,
+  ResumoRoteiro,
+  SessaoCriada,
+  Trofeu,
+  Usuario,
+} from "./tipos";
 
 // Sem NEXT_PUBLIC_API_URL, o app usa os dados de exemplo e uma conta local de demonstração.
 const API = process.env.NEXT_PUBLIC_API_URL?.replace(/\/+$/, "");
@@ -200,24 +215,160 @@ export async function buscarProximoPasso(params: {
   const passo = await pedir<ProximoPasso>("/guia/proximo-passo", {
     method: "POST",
     demorado: true,
-    body: JSON.stringify({ jogo_id: params.jogoId, capitulo: params.capitulo, pergunta: params.pergunta?.slice(0, 500) }),
+    body: JSON.stringify({
+      jogo_id: params.jogoId,
+      capitulo: params.capitulo,
+      pergunta: params.pergunta?.slice(0, 500),
+      feitos: passosFeitos(params.jogoId),
+    }),
   });
   if (!params.pergunta) lembrarPasso(params.jogoId, passo);
   return passo;
 }
 
-// O Início mostra o último próximo passo visto, sem gastar uma chamada à IA.
+// O último próximo passo fica guardado no aparelho: abrir o guia de novo não gasta a IA.
 export function lembrarPasso(jogoId: string, passo: ProximoPasso) {
-  gravar(`rp_passo_${jogoId}`, JSON.stringify({ titulo: passo.titulo }));
+  gravar(`rp_passo_${jogoId}`, JSON.stringify(passo));
+}
+
+export function passoGuardado(jogoId: string): ProximoPasso | null {
+  if (!API) return null;
+  try {
+    const salvo = JSON.parse(ler(`rp_passo_${jogoId}`) ?? "null") as ProximoPasso | null;
+    return salvo && typeof salvo.titulo === "string" ? salvo : null;
+  } catch {
+    return null;
+  }
 }
 
 export function ultimoPasso(jogoId: string): string | null {
   if (!API) return passosExemplo[0].titulo;
+  return passoGuardado(jogoId)?.titulo ?? null;
+}
+
+// Passos marcados como feitos vão para a IA não repetir (os 8 mais recentes).
+export function passosFeitos(jogoId: string): string[] {
   try {
-    return (JSON.parse(ler(`rp_passo_${jogoId}`) ?? "null") as { titulo: string } | null)?.titulo ?? null;
+    const lista = JSON.parse(ler(`rp_feitos_${jogoId}`) ?? "[]") as unknown;
+    return Array.isArray(lista) ? lista.filter((t): t is string => typeof t === "string").slice(-8) : [];
   } catch {
-    return null;
+    return [];
   }
+}
+
+export function marcarPassoFeito(jogoId: string, titulo: string) {
+  const lista = [...passosFeitos(jogoId), titulo.slice(0, 120)].slice(-8);
+  gravar(`rp_feitos_${jogoId}`, JSON.stringify(lista));
+  gravar(`rp_passo_${jogoId}`, null);
+}
+
+export async function buscarTrofeus(jogoId: string): Promise<Trofeu[]> {
+  if (!API) return roteiroExemplo.flatMap((e) => e.trofeus);
+  return pedir<Trofeu[]>(`/eu/jogos/${encodeURIComponent(jogoId)}/trofeus`);
+}
+
+// ---------- Metadados, busca, perfil e progresso ----------
+
+const temasExemplo: Record<string, Pick<MetaJogo, "tema" | "cor_base" | "cor_destaque">> = {
+  NPWR99999_00: { tema: "fantasia", cor_base: "#0f1e33", cor_destaque: "#9ccbff" },
+  NPWR99997_00: { tema: "narrativa", cor_base: "#0c2a2a", cor_destaque: "#6fe0c8" },
+  NPWR99998_00: { tema: "retro", cor_base: "#22143a", cor_destaque: "#c59bff" },
+};
+
+function metaExemplo(jogo: Jogo): MetaJogo {
+  const tema = temasExemplo[jogo.id] ?? { tema: jogo.tema ?? "padrao", cor_base: jogo.cor_base ?? "#141824", cor_destaque: jogo.cor_destaque ?? "#8ec2ff" };
+  return { nome: jogo.nome, jogo_id: jogo.id, titulo_id: jogo.titulo_id, generos: ["Aventura"], ...tema };
+}
+
+export async function buscarMeta(jogoId: string): Promise<MetaJogo> {
+  if (!API) {
+    const jogo = jogosExemplo.find((j) => j.id === jogoId) ?? jogosExemplo[0];
+    return metaExemplo(jogo);
+  }
+  return pedir<MetaJogo>(`/eu/jogos/${encodeURIComponent(jogoId)}/meta`, { demorado: true });
+}
+
+export async function buscarResumo(): Promise<Resumo> {
+  if (!API) {
+    return {
+      xp: 4215, nivel: 9, faixa: "Pedra bruta", xp_nivel: 3840, xp_proximo: 4860, platinas: 13, jogos: 113, trofeus: 812, horas: 1240,
+      quase_la: [
+        { jogo_id: "NPWR99999_00", nome: "Lâmina do Norte", progresso: 71, faltam: 12 },
+        { jogo_id: "NPWR99998_00", nome: "Órbita 7", progresso: 10, faltam: 45 },
+      ],
+      proxima_conquista: { titulo: "25 platinas", meta: 25, atual: 13 },
+    };
+  }
+  return pedir<Resumo>("/eu/resumo");
+}
+
+export async function buscarPlatinas(): Promise<{ platinas: Platina[]; completo: boolean }> {
+  if (!API) {
+    const platinados = jogosExemplo.filter((j) => j.conquistados.platina > 0 || j.progresso === 100);
+    return {
+      completo: true,
+      platinas: platinados.map((j) => ({
+        jogo_id: j.id,
+        nome: j.nome,
+        data: j.atualizado_em ?? "2026-09-02T00:00:00Z",
+        horas: j.horas ?? null,
+        trofeus: j.total.bronze + j.total.prata + j.total.ouro + j.total.platina,
+        meta: metaExemplo(j),
+      })),
+    };
+  }
+  return pedir("/eu/platinas", { demorado: true });
+}
+
+export async function buscarNaLoja(termo: string): Promise<ResultadoBusca[]> {
+  const q = termo.trim();
+  if (q.length < 2) return [];
+  if (!API) {
+    const semAcento = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+    const alvo = semAcento(q);
+    return [
+      { titulo_id: "PPSA99999", nome: "Lâmina do Norte", plataformas: ["PS5"], plataforma: "PS5", na_biblioteca: true },
+      { titulo_id: "PPSA99990", nome: "Lâmina do Norte II", plataformas: ["PS5"], plataforma: "PS5", na_biblioteca: true },
+      { titulo_id: "CUSA99997", nome: "Cidade Submersa", plataformas: ["PS4", "PS5"], plataforma: "PS4", na_biblioteca: true },
+      { titulo_id: "PPSA99996", nome: "Maré Alta", plataformas: ["PS5"], plataforma: "PS5", na_biblioteca: false },
+    ].filter((r) => semAcento(r.nome).includes(alvo));
+  }
+  return pedir<ResultadoBusca[]>(`/jogos/buscar?q=${encodeURIComponent(q.slice(0, 60))}`, { demorado: true });
+}
+
+export async function buscarJogoPeloTitulo(tituloId: string): Promise<JogoDetalhe> {
+  if (!/^[A-Z]{4}\d{5}$/.test(tituloId)) throw new ErroDaApi("Jogo inválido.", 422);
+  if (!API) {
+    const doJogador = jogosExemplo.find((j) => j.titulo_id === tituloId);
+    const nomes: Record<string, string> = { PPSA99996: "Maré Alta: Edição Completa" };
+    const jogo: Jogo = doJogador ?? {
+      id: `NPWR${tituloId.slice(4)}_00`,
+      nome: nomes[tituloId] ?? "Jogo da busca",
+      plataforma: tituloId.startsWith("CUSA") ? "PS4" : "PS5",
+      progresso: 0,
+      conquistados: { bronze: 0, prata: 0, ouro: 0, platina: 0 },
+      total: { bronze: 8, prata: 2, ouro: 1, platina: 1 },
+    };
+    const trofeus = roteiroExemplo.flatMap((e) => e.trofeus).map((t) => (doJogador ? t : { ...t, conquistado: false, progresso: null }));
+    return { jogo, meta: metaExemplo(jogo), trofeus, na_biblioteca: Boolean(doJogador) };
+  }
+  return pedir<JogoDetalhe>(`/jogos/titulo/${tituloId}`, { demorado: true });
+}
+
+export async function buscarOpcoesPerfil(): Promise<OpcoesPerfil> {
+  if (!API) return { avatares: [], fundos: [], completo: true };
+  return pedir<OpcoesPerfil>("/eu/perfil/opcoes", { demorado: true });
+}
+
+export async function salvarPerfil(dados: { avatar_url?: string | null; fundo_url?: string | null; bio?: string | null }): Promise<Usuario> {
+  if (!API) {
+    const conta = contaDemo();
+    if (!conta) throw new ErroDaApi("Entre na sua conta para continuar.", 401);
+    const atualizada = { ...conta, ...dados };
+    salvarDemo(atualizada);
+    return semSenha(atualizada);
+  }
+  return pedir<Usuario>("/eu/perfil", { method: "PUT", body: JSON.stringify(dados) });
 }
 
 const ORDEM: Nivel[] = ["bronze", "prata", "ouro", "platina"];
@@ -229,11 +380,14 @@ interface RoteiroDaApi {
 }
 
 // Junta o roteiro da IA com os troféus do jogador, no formato que a tela usa.
-export async function buscarRoteiro(jogoId: string): Promise<{ resumo: ResumoRoteiro; etapas: EtapaRoteiro[] }> {
+export async function buscarRoteiro(
+  jogoId: string,
+  trofeusDoJogo?: Trofeu[],
+): Promise<{ resumo: ResumoRoteiro; etapas: EtapaRoteiro[] }> {
   if (!API) return { resumo: resumoExemplo, etapas: roteiroExemplo };
   const [roteiro, trofeus] = await Promise.all([
     pedir<RoteiroDaApi>("/guia/roteiro", { method: "POST", body: JSON.stringify({ jogo_id: jogoId }), demorado: true }),
-    pedir<Trofeu[]>(`/eu/jogos/${encodeURIComponent(jogoId)}/trofeus`),
+    trofeusDoJogo ? Promise.resolve(trofeusDoJogo) : buscarTrofeus(jogoId),
   ]);
   const porId = new Map(trofeus.map((t) => [t.id, t]));
   const etapas = roteiro.etapas.map((etapa) => {

@@ -140,7 +140,7 @@ def test_resumo(cliente, conta_com_psn):
     resumo = cliente.get("/eu/resumo", headers=cabecalhos).json()
     assert resumo["platinas"] == 1
     assert resumo["quase_la"][0]["nome"] == "Lâmina do Norte"
-    assert resumo["faixa"] in {"Pedra bruta", "Lapidado", "Facetado", "Diamante"}
+    assert resumo["faixa"] in {"Pedra bruta", "Lapidada", "Facetada", "Diamante"}
 
 
 def test_platinas_so_dos_jogos_platinados(cliente, conta_com_psn):
@@ -166,7 +166,10 @@ def test_jogo_fora_da_biblioteca_tem_trofeus_e_roteiro(cliente, conta_com_psn, m
     cabecalhos, _, _ = conta_com_psn
     assert cliente.get("/jogos/titulo/XX123", headers=cabecalhos).status_code == 422
     assert cliente.get("/jogos/titulo/PPSA00001", headers=cabecalhos).status_code == 404
+    # Um ID que nunca apareceu numa busca nem na biblioteca não vira consulta à PSN.
+    assert cliente.get("/jogos/titulo/PPSA99990", headers=cabecalhos).status_code == 404
 
+    assert cliente.get("/jogos/buscar?q=lamina", headers=cabecalhos).status_code == 200
     detalhe = cliente.get("/jogos/titulo/PPSA99990", headers=cabecalhos).json()
     assert detalhe["na_biblioteca"] is False
     assert detalhe["jogo"]["id"] == "NPWR99990_00"
@@ -194,19 +197,15 @@ def test_jogo_meu_pela_busca_vem_com_meu_progresso(cliente, conta_com_psn):
 
 
 def test_editar_perfil_so_com_imagens_da_playstation(cliente, conta_com_psn):
+    # Foto e fundo válidos (da galeria da conta), null e campo omitido: ver tests/test_perfil_busca.py.
     cabecalhos, _, _ = conta_com_psn
-    ok = cliente.put(
-        "/eu/perfil",
-        json={"avatar_url": "https://image.api.playstation.com/a.png", "fundo_url": "https://image.api.playstation.com/f.jpg", "bio": "  Caçador de platinas  "},
-        headers=cabecalhos,
-    )
+    ok = cliente.put("/eu/perfil", json={"bio": "  Caçador de platinas  "}, headers=cabecalhos)
     assert ok.status_code == 200
     assert ok.json()["bio"] == "Caçador de platinas"
     assert cliente.put("/eu/perfil", json={"avatar_url": "https://evil.com/a.png"}, headers=cabecalhos).status_code == 422
+    # Da PlayStation, mas fora da galeria desta conta: também recusa.
+    assert cliente.put("/eu/perfil", json={"fundo_url": "https://image.api.playstation.com/f.jpg"}, headers=cabecalhos).status_code == 422
     assert cliente.put("/eu/perfil", json={"bio": "x" * 161}, headers=cabecalhos).status_code == 422
-    # Mandar só a bio não apaga as imagens; mandar null apaga.
-    assert cliente.put("/eu/perfil", json={"bio": "Outra"}, headers=cabecalhos).json()["avatar_url"]
-    assert cliente.put("/eu/perfil", json={"avatar_url": None}, headers=cabecalhos).json()["avatar_url"] is None
 
 
 def test_opcoes_do_perfil(cliente, conta_com_psn):

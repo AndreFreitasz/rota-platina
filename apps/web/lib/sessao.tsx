@@ -11,6 +11,7 @@ interface Sessao {
   entrar: (dados: { email: string; senha: string }) => Promise<Usuario>;
   cadastrar: (dados: { nome: string; email: string; senha: string }) => Promise<Usuario>;
   conectarPsn: (onlineId: string) => Promise<Usuario>;
+  salvarPerfil: (dados: { avatar_url?: string | null; fundo_url?: string | null; bio?: string | null }) => Promise<Usuario>;
   sair: () => Promise<void>;
   excluirConta: (senha: string) => Promise<void>;
 }
@@ -49,6 +50,7 @@ export function SessaoProvider({ children }: { children: React.ReactNode }) {
       entrar: comUsuario(api.entrar),
       cadastrar: comUsuario(api.cadastrar),
       conectarPsn: comUsuario(api.conectarPsn),
+      salvarPerfil: comUsuario(api.salvarPerfil),
       sair: async () => {
         await api.sair();
         setUsuario(null);

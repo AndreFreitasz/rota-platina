@@ -55,7 +55,9 @@ def _dados(jogo: Jogo, trofeus: list[Trofeu], extra: dict[str, Any] | None = Non
         ],
         **(extra or {}),
     }
-    return "<dados>\n" + json.dumps(conteudo, ensure_ascii=False) + "\n</dados>"
+    # < e > escapados: um texto do jogador ou da PSN não consegue fechar a marca <dados> antes da hora.
+    corpo = json.dumps(conteudo, ensure_ascii=False).replace("<", "\\u003c").replace(">", "\\u003e")
+    return "<dados>\n" + corpo + "\n</dados>"
 
 
 _log = logging.getLogger("rota.ia")
@@ -148,21 +150,36 @@ class Especialista:
             raise IAIndisponivel("formato") from erro
 
     async def proximo_passo(
-        self, jogo: Jogo, trofeus: list[Trofeu], capitulo: str | None, pergunta: str | None
+        self,
+        jogo: Jogo,
+        trofeus: list[Trofeu],
+        capitulo: str | None,
+        pergunta: str | None,
+        feitos: list[str] | None = None,
     ) -> ProximoPasso:
         if self._cliente is None:
             return _passo_demo(capitulo)
-        texto = _dados(jogo, trofeus, {"capitulo_informado": capitulo, "pergunta_do_jogador": pergunta})
+        texto = _dados(
+            jogo,
+            trofeus,
+            {"capitulo_informado": capitulo, "pergunta_do_jogador": pergunta, "passos_ja_feitos": feitos or []},
+        )
+        if feitos:
+            texto += "\nNão repita os passos já feitos; continue a partir deles."
         texto += "\nQual é o próximo passo deste jogador rumo à platina?"
         return self._validar(ProximoPasso, await self._chamar(FERRAMENTA_PASSO, texto, 4000))
 
     async def roteiro(self, jogo: Jogo, trofeus: list[Trofeu]) -> Roteiro:
         if self._cliente is None:
             return _roteiro_demo(trofeus)
-        texto = _dados(jogo, trofeus)
+        # O roteiro é guardado por jogo e servido a todas as contas: vai sem o progresso de ninguém.
+        neutro = jogo.model_copy(update={"progresso": 0})
+        limpos = [t.model_copy(update={"conquistado": False, "conquistado_em": None, "progresso": None}) for t in trofeus]
+        texto = _dados(neutro, limpos)
         texto += (
             "\nMonte um roteiro geral da platina em 3 a 6 etapas (história, secundárias, colecionáveis,"
             " limpeza, platina), colocando cada troféu em uma etapa. Use tipo 'geral'."
+            " O roteiro vale para qualquer jogador: não cite progresso de ninguém."
         )
         return self._validar(Roteiro, await self._chamar(FERRAMENTA_ROTEIRO, texto, 10000))
 

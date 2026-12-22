@@ -58,6 +58,8 @@ class PedidoProximoPasso(BaseModel):
     plataforma: Plataforma = "PS5"
     capitulo: Annotated[str, StringConstraints(max_length=80)] | None = None
     pergunta: Annotated[str, StringConstraints(max_length=500)] | None = None
+    # Passos que o jogador marcou como feitos neste jogo, para a IA não repetir.
+    feitos: list[Annotated[str, StringConstraints(max_length=120)]] = Field(default_factory=list, max_length=8)
 
 
 class ProximoPasso(BaseModel):

@@ -14,6 +14,7 @@ import logging
 import re
 import threading
 import unicodedata
+from contextvars import ContextVar
 from datetime import UTC, datetime
 from typing import Any, Protocol
 
@@ -24,6 +25,18 @@ from app.services import cache
 from app.services.tema import escolher_imagens, generos_dos_detalhes, plataforma_do_titulo, titulo_do_produto
 
 NIVEL_PSN: dict[str, Nivel] = {"bronze": "bronze", "silver": "prata", "gold": "ouro", "platinum": "platina"}
+
+# Tetos de requisições HTTP à PSN, somando todas as instâncias. A orientação da PSN é ~300 a cada 15 min
+# por conta, e a conta do NPSSO é uma só: o teto global protege essa conta, e a cota por conta do Rota
+# impede que uma pessoa sozinha gaste o teto de todo mundo.
+LIMITE_PSN_15MIN = 250
+LIMITE_PSN_CONTA_HORA = 150
+# O catálogo (busca, detalhes e troféus de jogos fora da biblioteca) tem uma fatia própria, para a
+# biblioteca de ninguém ficar sem PSN por causa de buscas.
+LIMITE_CATALOGO_15MIN = 100
+
+# Conta do Rota que fez o pedido atual (a API define na dependência psn_da_conta).
+conta_atual: ContextVar[int | None] = ContextVar("conta_atual", default=None)
 
 # Tempos de cache, em segundos.
 CACHE_PROGRESSO = 600  # jogos e troféus do jogador
@@ -38,6 +51,10 @@ class JogadorNaoEncontrado(Exception):
 
 class JogoNaoEncontrado(Exception):
     """Jogo sem lista de troféus disponível na PSN."""
+
+
+class CotaPSNEsgotada(Exception):
+    """A conta do Rota passou da cota de consultas novas à PSN na última hora."""
 
 
 class PSNIndisponivel(Exception):
@@ -112,6 +129,32 @@ class ProvedorPSNAWP:
         _log.warning("PSN falhou em %s: %s: %s | NPSSO: %s", etapa, type(erro).__name__, trecho, formato)
         return PSNIndisponivel(type(erro).__name__)
 
+    def _contar_http(self) -> None:
+        """Conta cada requisição HTTP real à PSN (páginas incluídas). Respostas do cache não passam aqui."""
+        conta = conta_atual.get()
+        if conta is not None and not cache.contar(f"psn:conta:{conta}", 3600, LIMITE_PSN_CONTA_HORA):
+            _log.warning("PSN: cota por conta atingida")
+            raise CotaPSNEsgotada()
+        if not cache.contar("psn:http", 900, LIMITE_PSN_15MIN):
+            _log.warning("PSN: teto global de %s requisições em 15 min atingido", LIMITE_PSN_15MIN)
+            raise PSNIndisponivel("teto de chamadas")
+
+    def _contar_catalogo(self, etapa: str) -> None:
+        if not cache.contar("psn:catalogo", 900, LIMITE_CATALOGO_15MIN):
+            _log.warning("PSN: teto do catálogo atingido (%s)", etapa)
+            raise PSNIndisponivel("teto do catálogo")
+
+    def _contar_cada_requisicao(self, autenticador: Any) -> None:
+        # Todas as consultas da PSNAWP passam por get/post do autenticador: contamos ali.
+        for metodo in ("get", "post"):
+            original = getattr(autenticador, metodo)
+
+            def contado(*args: Any, _original: Any = original, **kwargs: Any) -> Any:
+                self._contar_http()
+                return _original(*args, **kwargs)
+
+            setattr(autenticador, metodo, contado)
+
     def _cliente(self):
         # Conecta na primeira consulta, não ao subir: se a PSN falhar, o resto da API (login, conta) continua no ar.
         if self._psn is None:
@@ -120,7 +163,12 @@ class ProvedorPSNAWP:
                     try:
                         from psnawp_api import PSNAWP
 
-                        self._psn = PSNAWP(self._npsso)
+                        psn = PSNAWP(self._npsso)
+                        if hasattr(psn, "authenticator"):
+                            self._contar_cada_requisicao(psn.authenticator)
+                        self._psn = psn
+                    except (CotaPSNEsgotada, PSNIndisponivel):
+                        raise
                     except Exception as erro:
                         raise self._falha("conexão", erro) from erro
         return self._psn
@@ -128,6 +176,8 @@ class ProvedorPSNAWP:
     def _usuario(self, online_id: str):
         try:
             return self._cliente().user(online_id=online_id)
+        except (CotaPSNEsgotada, PSNIndisponivel, JogadorNaoEncontrado, JogoNaoEncontrado):
+            raise
         except Exception as erro:  # a biblioteca lança tipos diferentes por versão
             if "NotFound" in type(erro).__name__:
                 raise JogadorNaoEncontrado(online_id) from erro
@@ -139,7 +189,9 @@ class ProvedorPSNAWP:
         def buscar() -> list[dict[str, Any]]:
             usuario = self._usuario(online_id)
             try:
-                titulos = list(usuario.trophy_titles(limit=1000))
+                titulos = list(usuario.trophy_titles(limit=400))
+            except (CotaPSNEsgotada, PSNIndisponivel, JogadorNaoEncontrado, JogoNaoEncontrado):
+                raise
             except Exception as erro:
                 if "Forbidden" in type(erro).__name__ or "NotFound" in type(erro).__name__:
                     raise JogadorNaoEncontrado(online_id) from erro
@@ -174,6 +226,8 @@ class ProvedorPSNAWP:
                 lista = list(
                     usuario.trophies(jogo_id, PlatformType(plataforma), include_progress=True, trophy_group_id="all")
                 )
+            except (CotaPSNEsgotada, PSNIndisponivel, JogadorNaoEncontrado, JogoNaoEncontrado):
+                raise
             except Exception as erro:
                 raise self._falha("troféus", erro) from erro
             return [_trofeu(t) for t in lista]
@@ -188,7 +242,9 @@ class ProvedorPSNAWP:
         def buscar() -> list[dict[str, Any]]:
             usuario = self._usuario(online_id)
             try:
-                lista = list(usuario.title_stats(limit=1000))
+                lista = list(usuario.title_stats(limit=400))
+            except (CotaPSNEsgotada, PSNIndisponivel, JogadorNaoEncontrado, JogoNaoEncontrado):
+                raise
             except Exception as erro:
                 if "Forbidden" in type(erro).__name__:
                     return []  # o jogador pode esconder o histórico de jogos; seguimos sem horas
@@ -216,6 +272,8 @@ class ProvedorPSNAWP:
             usuario = self._usuario(online_id)
             try:
                 perfil = usuario.profile()
+            except (CotaPSNEsgotada, PSNIndisponivel, JogadorNaoEncontrado, JogoNaoEncontrado):
+                raise
             except Exception as erro:
                 raise self._falha("perfil", erro) from erro
             avatares = perfil.get("avatars") or []
@@ -234,8 +292,11 @@ class ProvedorPSNAWP:
         from psnawp_api.models.search import SearchDomain
 
         def buscar() -> list[dict[str, Any]]:
+            self._contar_catalogo("busca")
             try:
                 itens = list(self._cliente().search(termo, SearchDomain.FULL_GAMES, limit=24))
+            except (CotaPSNEsgotada, PSNIndisponivel, JogadorNaoEncontrado, JogoNaoEncontrado):
+                raise
             except Exception as erro:
                 raise self._falha("busca de jogos", erro) from erro
             resultados = []
@@ -260,7 +321,8 @@ class ProvedorPSNAWP:
             vistos: set[str] = set()
             return [r for r in resultados if not (r["titulo_id"] in vistos or vistos.add(r["titulo_id"]))]
 
-        return await run_in_threadpool(cache.obter, f"busca:{termo.lower()}", CACHE_CATALOGO, buscar)
+        chave = normalizar_nome(termo) or " ".join(termo.lower().split())
+        return await run_in_threadpool(cache.obter, f"busca:{chave}", CACHE_CATALOGO, buscar)
 
     async def detalhes(self, titulo_id: str) -> dict[str, Any]:
         """Nome, gêneros e imagens oficiais (capa, fundo, logo) de um jogo da PS Store."""
@@ -268,12 +330,15 @@ class ProvedorPSNAWP:
         from psnawp_api.models.trophies import PlatformType
 
         def buscar() -> dict[str, Any]:
+            self._contar_catalogo("detalhes")
             plataforma = PlatformType(plataforma_do_titulo(titulo_id))
             try:
                 titulo = GameTitle.with_np_communication_id(
                     self._cliente().authenticator, titulo_id, plataforma, np_communication_id=""
                 )
                 dados = titulo.get_details(country="BR", language="pt-BR")
+            except (CotaPSNEsgotada, PSNIndisponivel, JogadorNaoEncontrado, JogoNaoEncontrado):
+                raise
             except Exception as erro:
                 if "NotFound" in type(erro).__name__:
                     return {"nome": None, "generos": [], "capa": None, "fundo": None, "logo": None}
@@ -288,26 +353,39 @@ class ProvedorPSNAWP:
         from psnawp_api.models.trophies import PlatformType
 
         def buscar() -> dict[str, Any]:
+            self._contar_catalogo("troféus do jogo")
             try:
                 titulo = self._cliente().game_title(titulo_id, PlatformType(plataforma))
                 lista = list(titulo.trophies(trophy_group_id="all"))
+            except (CotaPSNEsgotada, PSNIndisponivel):
+                raise
             except Exception as erro:
                 if "NotFound" in type(erro).__name__:
-                    raise JogoNaoEncontrado(titulo_id) from erro
+                    return {"jogo_id": None, "trofeus": []}  # guardado também: não perguntar de novo à PSN
                 raise self._falha("troféus do jogo", erro) from erro
             return {"jogo_id": titulo.np_communication_id, "trofeus": [_trofeu(t) for t in lista]}
 
-        return await run_in_threadpool(cache.obter, f"titulo:{titulo_id}:{plataforma}", CACHE_CATALOGO, buscar)
+        dados = await run_in_threadpool(cache.obter, f"titulo:{titulo_id}:{plataforma}", CACHE_CATALOGO, buscar)
+        if not dados.get("jogo_id"):
+            raise JogoNaoEncontrado(titulo_id)
+        return dados
 
 
 def _com_estatisticas(jogos: list[Jogo], estatisticas: list[dict[str, Any]]) -> list[Jogo]:
     """Junta capa, ID do título e horas (lista de jogados) aos jogos com troféus, pelo nome."""
-    por_nome = {normalizar_nome(e["nome"]): e for e in estatisticas if e.get("nome")}
+    # Só nome exato (normalizado) e com 3+ caracteres: um nome vazio ou parecido ligaria jogos diferentes
+    # (ex.: "God of War" e "God of War Ragnarök"), e esse vínculo vira metadado e roteiro de todo mundo.
+    por_nome: dict[str, list[dict[str, Any]]] = {}
+    for e in estatisticas:
+        chave = normalizar_nome(e.get("nome") or "")
+        if len(chave) >= 3:
+            por_nome.setdefault(chave, []).append(e)
     for jogo in jogos:
-        chave = normalizar_nome(jogo.nome)
-        estat = por_nome.get(chave)
-        if estat is None:
-            estat = next((e for n, e in por_nome.items() if n and (n.startswith(chave) or chave.startswith(n))), None)
+        candidatos = por_nome.get(normalizar_nome(jogo.nome), [])
+        prefixo = "CUSA" if jogo.plataforma == "PS4" else "PPSA"
+        estat = next((e for e in candidatos if (e.get("titulo_id") or "").startswith(prefixo)), None)
+        if estat is None and len(candidatos) == 1:
+            estat = candidatos[0]
         if estat:
             jogo.titulo_id = estat.get("titulo_id")
             jogo.capa = estat.get("imagem")
@@ -373,12 +451,12 @@ class ProvedorDemo:
 
     async def estatisticas(self, online_id: str) -> list[dict[str, Any]]:
         return [
-            {"titulo_id": "PPSA99999", "nome": "Lâmina do Norte", "imagem": None, "horas": 52, "ultima_vez": None},
+            {"titulo_id": "PPSA99999", "nome": "Lâmina do Norte", "imagem": "https://image.api.playstation.com/demo/lamina-capa.png", "horas": 52, "ultima_vez": None},
             {"titulo_id": "CUSA99997", "nome": "Cidade Submersa", "imagem": None, "horas": 41, "ultima_vez": None},
         ]
 
     async def avatar(self, online_id: str) -> str | None:
-        return None
+        return "https://image.api.playstation.com/demo/avatar.png"
 
     async def buscar(self, termo: str) -> list[dict[str, Any]]:
         catalogo = [

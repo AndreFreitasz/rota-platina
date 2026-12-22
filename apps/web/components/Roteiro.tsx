@@ -6,6 +6,7 @@ import { useState } from "react";
 import { curva, duracao, escalonamento } from "@/lib/movimento";
 import type { EtapaRoteiro, ResumoRoteiro } from "@/lib/tipos";
 
+import { Capa } from "./Capa";
 import { Emblema } from "./Emblema";
 
 export function Roteiro({ resumo, etapas }: { resumo: ResumoRoteiro; etapas: EtapaRoteiro[] }) {
@@ -81,7 +82,16 @@ export function Roteiro({ resumo, etapas }: { resumo: ResumoRoteiro; etapas: Eta
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ delay: reduzir ? 0 : j * escalonamento, duration: duracao.transicao, ease: curva.saida }}
                           >
-                            <Emblema nivel={t.nivel} tamanho={28} />
+                            {t.icone ? (
+                              <span className="trofeu__midia">
+                                <Capa src={t.icone} className={`trofeu__icone trofeu__icone--${t.nivel}`} />
+                                <span className="trofeu__nivel">
+                                  <Emblema nivel={t.nivel} tamanho={16} />
+                                </span>
+                              </span>
+                            ) : (
+                              <Emblema nivel={t.nivel} tamanho={28} />
+                            )}
                             <span className="trofeu__texto">
                               <strong>{t.nome}</strong>
                               <span>{t.descricao}</span>

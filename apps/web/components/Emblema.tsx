@@ -48,7 +48,7 @@ export function Emblema({
   brilho?: boolean;
   decorativo?: boolean;
 }) {
-  return (
+  const svg = (
     <svg
       width={tamanho}
       height={tamanho}
@@ -64,4 +64,6 @@ export function Emblema({
       ))}
     </svg>
   );
+  // O brilho pulsa pela opacidade de uma camada que já tem o halo (nada de filtro animado).
+  return brilho ? <span className="emblema-brilho">{svg}</span> : svg;
 }

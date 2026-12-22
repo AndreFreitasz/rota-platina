@@ -207,3 +207,28 @@ async def test_falha_da_psn_fica_registrada_sem_o_npsso(monkeypatch, caplog):
     assert "busca do jogador: RuntimeError" in caplog.text
     assert "segredoNPSSO123" not in caplog.text
     assert "15 caracteres" in caplog.text
+
+
+def test_teto_global_de_chamadas_a_psn(monkeypatch):
+    from app.services import cache
+
+    chave = f"teste:{uuid_curto()}"
+    assert [cache.contar(chave, 900, 2) for _ in range(3)] == [True, True, False]
+
+
+def uuid_curto() -> str:
+    import uuid
+
+    return uuid.uuid4().hex[:8]
+
+
+def test_passos_feitos_vao_para_a_ia_como_dado(cliente, conta_com_psn):
+    cabecalhos, _, _ = conta_com_psn
+    r = cliente.post(
+        "/guia/proximo-passo",
+        json={"jogo_id": JOGO, "feitos": ["Pegue os 3 colecionáveis"] * 8},
+        headers=cabecalhos,
+    )
+    assert r.status_code == 200
+    longo = cliente.post("/guia/proximo-passo", json={"jogo_id": JOGO, "feitos": ["x"] * 9}, headers=cabecalhos)
+    assert longo.status_code == 422

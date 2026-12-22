@@ -1,5 +1,13 @@
 import "@fontsource-variable/inter";
 import "@fontsource-variable/inter-tight";
+// Fontes do catálogo de temas por jogo (só baixam quando um texto usa).
+import "@fontsource/cinzel/700.css";
+import "@fontsource/bebas-neue/400.css";
+import "@fontsource/special-elite/400.css";
+import "@fontsource/russo-one/400.css";
+import "@fontsource/fredoka/600.css";
+import "@fontsource/press-start-2p/400.css";
+import "@fontsource/playfair-display/700.css";
 import "./globals.css";
 
 import type { Metadata, Viewport } from "next";
