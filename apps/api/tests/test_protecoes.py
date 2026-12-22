@@ -232,3 +232,23 @@ def test_passos_feitos_vao_para_a_ia_como_dado(cliente, conta_com_psn):
     assert r.status_code == 200
     longo = cliente.post("/guia/proximo-passo", json={"jogo_id": JOGO, "feitos": ["x"] * 9}, headers=cabecalhos)
     assert longo.status_code == 422
+
+
+def test_openai_vai_sem_raciocinio_para_aceitar_ferramentas():
+    # gpt-5.6 recusa ferramentas no Chat Completions com o raciocínio padrão (erro 400 em produção).
+    import asyncio
+    from types import SimpleNamespace
+
+    from app.services.especialista import FERRAMENTA_PASSO, Especialista
+
+    pedidos = []
+
+    async def criar(**kwargs):
+        pedidos.append(kwargs)
+        chamada = SimpleNamespace(function=SimpleNamespace(name=FERRAMENTA_PASSO["name"], arguments='{"titulo": "t", "detalhe": "d", "pontos_de_atencao": []}'))
+        return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(tool_calls=[chamada]), finish_reason="tool_calls")])
+
+    ia = Especialista("openai", "sk-teste", "gpt-5.6-luna", "none")
+    ia._cliente = SimpleNamespace(chat=SimpleNamespace(completions=SimpleNamespace(create=criar)))
+    asyncio.run(ia._chamar_openai(FERRAMENTA_PASSO, "<dados>{}</dados>", 100))
+    assert pedidos[0]["reasoning_effort"] == "none"

@@ -136,12 +136,20 @@ class ProvedorPSNAWP:
     def _contar_http(self) -> None:
         """Conta cada requisição HTTP real à PSN (páginas incluídas). Respostas do cache não passam aqui."""
         conta = conta_atual.get()
-        if conta is not None and not cache.contar(f"psn:conta:{conta}", 3600, LIMITE_PSN_CONTA_HORA):
-            _log.warning("PSN: cota por conta atingida")
-            raise CotaPSNEsgotada()
-        if not cache.contar("psn:http", 900, LIMITE_PSN_15MIN):
+        tetos = [("psn:http", 900, LIMITE_PSN_15MIN)]
+        if conta is not None:
+            tetos.append((f"psn:conta:{conta}", 3600, LIMITE_PSN_CONTA_HORA))
+        dentro = cache.contar_varios(tetos)
+        if dentro is None:
+            # Banco fora: segue. A própria PSNAWP já limita cada instância a 1 requisição a cada 3 s,
+            # e negar aqui derrubava o app inteiro junto com o banco.
+            return
+        if not dentro[0]:
             _log.warning("PSN: teto global de %s requisições em 15 min atingido", LIMITE_PSN_15MIN)
             raise PSNIndisponivel("teto de chamadas")
+        if len(dentro) > 1 and not dentro[1]:
+            _log.warning("PSN: cota por conta atingida")
+            raise CotaPSNEsgotada()
 
     def _contar_catalogo(self, etapa: str) -> None:
         if not cache.contar("psn:catalogo", 900, LIMITE_CATALOGO_15MIN):

@@ -18,6 +18,9 @@ class Settings(BaseSettings):
     ia_provedor: Literal["auto", "openai", "anthropic"] = "auto"
     openai_api_key: SecretStr | None = None
     openai_modelo: str = "gpt-5.6-luna"
+    # Nos modelos de raciocínio, o Chat Completions recusa ferramentas com o raciocínio padrão ligado
+    # (erro 400). "none" desliga o raciocínio: resposta mais rápida e mais barata, no formato da ferramenta.
+    openai_raciocinio: str = "none"
     anthropic_api_key: SecretStr | None = None
     claude_model: str = "claude-sonnet-5-5"
 

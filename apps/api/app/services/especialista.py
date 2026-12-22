@@ -68,9 +68,10 @@ class IAIndisponivel(Exception):
 
 
 class Especialista:
-    def __init__(self, provedor: str, api_key: str | None, modelo: str) -> None:
+    def __init__(self, provedor: str, api_key: str | None, modelo: str, raciocinio: str | None = None) -> None:
         self.provedor = provedor if api_key else "demo"
         self.modelo = modelo
+        self.raciocinio = raciocinio
         self._cliente: Any = None
         if self.provedor == "anthropic":
             from anthropic import AsyncAnthropic
@@ -103,9 +104,13 @@ class Especialista:
             raise IAIndisponivel(type(erro).__name__) from erro
 
     async def _chamar_openai(self, ferramenta: dict[str, Any], texto: str, max_tokens: int) -> dict[str, Any]:
+        extra: dict[str, Any] = {}
+        if self.raciocinio:
+            extra["reasoning_effort"] = self.raciocinio
         resposta = await self._cliente.chat.completions.create(
             model=self.modelo,
             max_completion_tokens=max_tokens,
+            **extra,
             messages=[{"role": "system", "content": SISTEMA}, {"role": "user", "content": texto}],
             tools=[
                 {

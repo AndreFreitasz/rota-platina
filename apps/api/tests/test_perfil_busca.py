@@ -330,7 +330,7 @@ async def test_com_o_teto_atingido_nenhuma_requisicao_vai_para_a_psn(monkeypatch
 
     _PSNAWPFalsa.requisicoes = []
     monkeypatch.setattr(psnawp_api, "PSNAWP", _PSNAWPFalsa)
-    monkeypatch.setattr(cache, "contar", lambda *a, **k: liberado)
+    monkeypatch.setattr(cache, "contar_varios", lambda tetos: [liberado] * len(tetos))
     provedor = ProvedorPSNAWP("npsso-de-teste-123", 60)
     if liberado:
         assert await provedor.jogos(f"Jogador{uuid.uuid4().hex[:6]}") == []
@@ -338,6 +338,21 @@ async def test_com_o_teto_atingido_nenhuma_requisicao_vai_para_a_psn(monkeypatch
         with pytest.raises(PSNIndisponivel):
             await provedor.jogos(f"Jogador{uuid.uuid4().hex[:6]}")
     assert len([r for r in _PSNAWPFalsa.requisicoes if "trophyTitles" in r]) == requisicoes_esperadas
+
+
+@pytest.mark.anyio
+async def test_banco_fora_nao_vira_cota_esgotada(monkeypatch):
+    # Sem banco, o contador não nega: a PSNAWP já limita cada instância (1 requisição a cada 3 s).
+    import psnawp_api
+
+    from app.services.psn import ProvedorPSNAWP
+
+    _PSNAWPFalsa.requisicoes = []
+    monkeypatch.setattr(psnawp_api, "PSNAWP", _PSNAWPFalsa)
+    monkeypatch.setattr(cache, "contar_varios", lambda tetos: None)
+    provedor = ProvedorPSNAWP("npsso-de-teste-123", 60)
+    assert await provedor.jogos(f"Jogador{uuid.uuid4().hex[:6]}") == []
+    assert len([r for r in _PSNAWPFalsa.requisicoes if "trophyTitles" in r]) == 1
 
 
 # ---------- Nível e Quase lá (critérios do PRD) ----------

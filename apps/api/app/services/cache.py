@@ -90,31 +90,38 @@ def esquecer_memoria() -> None:
 
 
 
-def contar(chave_base: str, janela_segundos: int, limite: int, peso: int = 1) -> bool:
-    """Soma um uso na janela atual, de forma atômica (vale para todas as instâncias).
-    False se passou do limite ou se o banco não respondeu (na dúvida, protege a conta da PSN)."""
-    chave = f"{chave_base}:{int(time.time() // janela_segundos)}"[:120]
+def contar_varios(tetos: list[tuple[str, int, int]]) -> list[bool] | None:
+    """Soma um uso em cada teto (chave, janela em s, limite), de forma atômica e numa transação só.
+    Devolve, para cada teto, se ainda está dentro do limite; None se o banco não respondeu."""
     try:
         with FabricaDeSessao() as db:
-            dialeto = db.get_bind().dialect.name
-            if dialeto == "postgresql":
+            if db.get_bind().dialect.name == "postgresql":
                 from sqlalchemy.dialects.postgresql import insert
             else:
                 from sqlalchemy.dialects.sqlite import insert
-            comando = (
-                insert(ContadorPSN)
-                .values(chave=chave, n=peso, expira_em=agora() + timedelta(seconds=janela_segundos * 2))
-                .on_conflict_do_update(index_elements=[ContadorPSN.chave], set_={"n": ContadorPSN.n + peso})
-                .returning(ContadorPSN.n)
-            )
-            n = db.execute(comando).scalar_one()
+            dentro = []
+            for chave_base, janela, limite in tetos:
+                chave = f"{chave_base}:{int(time.time() // janela)}"[:120]
+                comando = (
+                    insert(ContadorPSN)
+                    .values(chave=chave, n=1, expira_em=agora() + timedelta(seconds=janela * 2))
+                    .on_conflict_do_update(index_elements=[ContadorPSN.chave], set_={"n": ContadorPSN.n + 1})
+                    .returning(ContadorPSN.n)
+                )
+                dentro.append(db.execute(comando).scalar_one() <= limite)
             db.commit()
-            if random.random() < 0.01:
-                limpar_vencidos()
-        return n <= limite
+        if random.random() < 0.01:
+            limpar_vencidos()
+        return dentro
     except Exception as erro:
-        _log.warning("contador indisponível (%s): %s", chave_base.split(":")[0], type(erro).__name__)
-        return False
+        _log.warning("contador indisponível: %s", type(erro).__name__)
+        return None
+
+
+def contar(chave_base: str, janela_segundos: int, limite: int) -> bool:
+    """Um teto só. Sem banco, nega (quem chama decide se isso é aceitável)."""
+    resultado = contar_varios([(chave_base, janela_segundos, limite)])
+    return bool(resultado and resultado[0])
 
 
 def ler(chave: str) -> Any | None:

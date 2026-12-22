@@ -95,7 +95,9 @@ _provedor = criar_provedor(
 )
 def _criar_especialista() -> Especialista:
     if settings.provedor_ia == "openai":
-        return Especialista("openai", settings.openai_api_key.get_secret_value(), settings.openai_modelo)
+        return Especialista(
+            "openai", settings.openai_api_key.get_secret_value(), settings.openai_modelo, settings.openai_raciocinio or None
+        )
     if settings.provedor_ia == "anthropic":
         return Especialista("anthropic", settings.anthropic_api_key.get_secret_value(), settings.claude_model)
     return Especialista("demo", None, "")

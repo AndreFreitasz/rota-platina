@@ -1,3 +1,5 @@
+import logging
+import time
 from collections.abc import Iterator
 from datetime import date, datetime, timezone
 
@@ -121,8 +123,11 @@ def _criar_engine():
     return create_engine(
         url,
         pool_pre_ping=True,
-        pool_size=2,
-        max_overflow=3,
+        # Cache e contadores da PSN abrem sessões curtas em paralelo: pool maior e espera curta
+        # (melhor falhar rápido do que segurar o pedido até o limite de 60 s da Vercel).
+        pool_size=5,
+        max_overflow=10,
+        pool_timeout=5,
         pool_recycle=300,
         connect_args={"prepare_threshold": None},
     )
@@ -156,8 +161,18 @@ def _migrar() -> None:
 
 
 def criar_tabelas() -> None:
-    Base.metadata.create_all(engine)
-    _migrar()
+    # Duas instâncias subindo juntas podem criar a mesma tabela ao mesmo tempo: quem perde a corrida
+    # tenta de novo (aí a tabela já existe) em vez de derrubar a inicialização.
+    for tentativa in range(3):
+        try:
+            Base.metadata.create_all(engine)
+            _migrar()
+            return
+        except Exception as erro:  # noqa: BLE001
+            if tentativa == 2:
+                logging.getLogger("rota.db").error("não criou as tabelas: %s", type(erro).__name__)
+                return
+            time.sleep(0.5 * (tentativa + 1))
 
 
 def banco() -> Iterator[Session]:
