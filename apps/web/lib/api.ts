@@ -209,7 +209,7 @@ export async function excluirConta(senha: string): Promise<void> {
 
 export async function buscarJogos(): Promise<Jogo[]> {
   if (!API) return jogosExemplo;
-  return pedir<Jogo[]>("/eu/jogos");
+  return pedir<Jogo[]>("/eu/jogos", { demorado: true }); // PSN fria pode levar mais de 25 s
 }
 
 export async function buscarProximoPasso(params: {
@@ -329,7 +329,7 @@ export async function buscarResumo(): Promise<Resumo> {
       ],
     };
   }
-  return pedir<Resumo>("/eu/resumo");
+  return pedir<Resumo>("/eu/resumo", { demorado: true });
 }
 
 export async function buscarPlatinas(): Promise<{ platinas: Platina[]; completo: boolean }> {

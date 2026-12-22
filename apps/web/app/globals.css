@@ -920,7 +920,7 @@ button { font: inherit; color: inherit; }
 .vitrine__texto { display: flex; flex-direction: column; gap: 3px; width: 100%; min-width: 0; }
 .vitrine__texto strong {
   font-size: max(13px, calc(15px * var(--tema-escala, 1))); line-height: max(1.2, var(--tema-altura, 1.15)); padding-block: 0.1em;
-  overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  overflow-wrap: break-word; word-break: normal; hyphens: manual; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
 }
 .vitrine__texto span { font-size: 11.5px; color: var(--texto-3); }
 
@@ -1143,12 +1143,6 @@ button { font: inherit; color: inherit; }
   .perfil-topo__editar { align-self: end; margin-bottom: 14px; }
   .perfil-numeros { grid-template-columns: repeat(3, minmax(0, 200px)); margin-left: calc(168px + 28px); }
   .vitrine__lista { gap: 14px; }
-  .vitrine__item { flex-direction: row; align-items: center; gap: 18px; min-height: 164px; padding: 18px 20px; text-align: left; background: radial-gradient(60% 90% at 18% 50%, color-mix(in srgb, var(--tema-destaque) 30%, transparent), transparent 72%), var(--tema-base); }
-  .vitrine__arte::after { background: linear-gradient(90deg, color-mix(in srgb, var(--tema-base) 40%, transparent) 0%, color-mix(in srgb, var(--tema-base) 90%, var(--fundo)) 62%); }
-  .vitrine .trofeu-jogo { --tam: 96px; }
-  .vitrine__texto { gap: 6px; }
-  .vitrine__texto strong { font-size: max(16px, calc(20px * var(--tema-escala, 1))); }
-  .vitrine__texto span { font-size: 12.5px; }
   .perfil-dados__grade { grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); align-items: stretch; }
   .perfil-dados__lado { display: grid; grid-template-rows: 1fr auto; }
   .conquistas { grid-template-columns: minmax(0, 4fr) minmax(0, 3fr); }
@@ -1176,3 +1170,14 @@ button { font: inherit; color: inherit; }
 .proxima-moldura__texto strong { font-family: var(--fonte-titulo); font-size: 17px; }
 .proxima-moldura__requisito { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--texto-3); }
 .proxima-moldura__requisito .icone { color: var(--texto-2); }
+
+/* Vitrine em linha (troféu ao lado do nome) só quando cada cartão tem largura de sobra;
+   abaixo disso fica empilhada, para o nome não quebrar no meio da palavra. */
+@media (min-width: 1280px) {
+  .vitrine__item { flex-direction: row; align-items: center; gap: 18px; min-height: 164px; padding: 18px 20px; text-align: left; background: radial-gradient(60% 90% at 18% 50%, color-mix(in srgb, var(--tema-destaque) 30%, transparent), transparent 72%), var(--tema-base); }
+  .vitrine__arte::after { background: linear-gradient(90deg, color-mix(in srgb, var(--tema-base) 40%, transparent) 0%, color-mix(in srgb, var(--tema-base) 90%, var(--fundo)) 62%); }
+  .vitrine .trofeu-jogo { --tam: 96px; }
+  .vitrine__texto { gap: 6px; }
+  .vitrine__texto strong { font-size: max(16px, calc(20px * var(--tema-escala, 1))); }
+  .vitrine__texto span { font-size: 12.5px; }
+}
