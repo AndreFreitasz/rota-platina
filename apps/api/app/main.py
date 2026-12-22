@@ -117,6 +117,9 @@ def usuario_atual(sessao: tuple[UsuarioDB, SessaoDB] = Depends(sessao_atual)) ->
 
 
 def _gastar_cota(usuario: UsuarioDB, db: Session) -> None:
+    liberados = settings.emails_com_ia
+    if liberados and usuario.email not in liberados:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "O Especialista ainda não está liberado para a sua conta.")
     try:
         contas.gastar_cota_de_ia(db, usuario, settings.limite_ia_por_dia)
     except contas.CotaDeIAEsgotada:
@@ -176,6 +179,7 @@ async def health(cfg: Settings = Depends(get_settings)) -> dict:
         "demo_ia": cfg.modo_demo_ia,
         "ia": cfg.provedor_ia,
         "cadastro_fechado": bool(cfg.cadastro_emails),
+        "ia_restrita": bool(cfg.emails_com_ia),
     }
 
 

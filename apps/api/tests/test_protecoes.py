@@ -164,3 +164,24 @@ async def test_falha_ao_conectar_na_psn_nao_derruba_a_api(monkeypatch):
     with pytest.raises(PSNIndisponivel) as erro:
         await provedor.jogos("AndreTeste")
     assert "segredo-do-npsso" not in str(erro.value)
+
+
+def test_ia_so_para_os_emails_liberados(cliente, conta_com_psn, monkeypatch):
+    cabecalhos, email, _ = conta_com_psn
+    monkeypatch.setattr(main.settings, "ia_emails", ["dono@exemplo.com"])
+    r = cliente.post("/guia/proximo-passo", json={"jogo_id": JOGO}, headers=cabecalhos)
+    assert r.status_code == 403
+    assert "liberado" in r.json()["detail"]
+    assert cliente.post("/guia/roteiro", json={"jogo_id": JOGO}, headers=cabecalhos).status_code == 403
+    # Os troféus continuam visíveis: só a IA fica restrita.
+    assert cliente.get("/eu/jogos", headers=cabecalhos).status_code == 200
+    monkeypatch.setattr(main.settings, "ia_emails", [email])
+    assert cliente.post("/guia/proximo-passo", json={"jogo_id": JOGO}, headers=cabecalhos).status_code == 200
+
+
+def test_sem_lista_da_ia_vale_a_lista_do_cadastro(monkeypatch):
+    monkeypatch.setenv("RP_CADASTRO_EMAILS", "dre@exemplo.com")
+    monkeypatch.delenv("RP_IA_EMAILS", raising=False)
+    assert Settings(_env_file=None).emails_com_ia == ["dre@exemplo.com"]
+    monkeypatch.setenv("RP_IA_EMAILS", "outro@exemplo.com")
+    assert Settings(_env_file=None).emails_com_ia == ["outro@exemplo.com"]

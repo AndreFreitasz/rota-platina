@@ -43,6 +43,10 @@ class Settings(BaseSettings):
     # Na variável de ambiente, separe por vírgula: RP_CADASTRO_EMAILS=voce@exemplo.com,amigo@exemplo.com
     cadastro_emails: Annotated[list[str], NoDecode] = Field(default_factory=list)
 
+    # Quem pode usar a IA (e gastar a chave). Vazio = os mesmos e-mails do cadastro fechado.
+    # Se os dois estiverem vazios, qualquer conta usa. Assim, abrir o cadastro não abre a IA sem querer.
+    ia_emails: Annotated[list[str], NoDecode] = Field(default_factory=list)
+
     limite_padrao: str = "60/minute"
     limite_entrar: str = "5/minute;30/hour"
     limite_cadastro: str = "3/minute;20/hour"
@@ -57,7 +61,7 @@ class Settings(BaseSettings):
     # Por quanto tempo guardar respostas da PSN, para não repetir chamadas.
     cache_segundos: int = 600
 
-    @field_validator("cadastro_emails", mode="before")
+    @field_validator("cadastro_emails", "ia_emails", mode="before")
     @classmethod
     def _lista_de_emails(cls, valor: object) -> object:
         if isinstance(valor, str):
@@ -86,6 +90,10 @@ class Settings(BaseSettings):
         if self.anthropic_api_key:
             return "anthropic"
         return "demo"
+
+    @property
+    def emails_com_ia(self) -> list[str]:
+        return self.ia_emails or self.cadastro_emails
 
     @property
     def modo_demo_psn(self) -> bool:
