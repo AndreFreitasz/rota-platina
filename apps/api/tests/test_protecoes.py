@@ -124,7 +124,7 @@ async def _jogo_e_trofeus():
 
 @pytest.mark.anyio
 async def test_especialista_pela_openai_usa_saida_estruturada():
-    ia = Especialista("openai", "sk-teste", "gpt-5.4-mini")
+    ia = Especialista("openai", "sk-teste", "gpt-5.6-luna")
     completions = _Completions(_openai_falso({"titulo": "Fale com o ferreiro", "detalhe": "Antes do portão."}))
     ia._cliente = SimpleNamespace(chat=SimpleNamespace(completions=completions))
     jogo, trofeus = await _jogo_e_trofeus()
@@ -141,7 +141,7 @@ async def test_especialista_pela_openai_usa_saida_estruturada():
 @pytest.mark.anyio
 async def test_especialista_converte_erros_da_openai():
     jogo, trofeus = await _jogo_e_trofeus()
-    ia = Especialista("openai", "sk-teste", "gpt-5.4-mini")
+    ia = Especialista("openai", "sk-teste", "gpt-5.6-luna")
     ia._cliente = SimpleNamespace(chat=SimpleNamespace(completions=_Completions(erro=RuntimeError("401 sk-teste"))))
     with pytest.raises(IAIndisponivel):
         await ia.proximo_passo(jogo, trofeus, None, None)

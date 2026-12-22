@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     # IA do Especialista. "auto" usa a OpenAI se houver chave dela, senão a Anthropic, senão a demonstração.
     ia_provedor: Literal["auto", "openai", "anthropic"] = "auto"
     openai_api_key: SecretStr | None = None
-    openai_modelo: str = "gpt-5.4-mini"
+    openai_modelo: str = "gpt-5.6-luna"
     anthropic_api_key: SecretStr | None = None
     claude_model: str = "claude-sonnet-5-5"
 

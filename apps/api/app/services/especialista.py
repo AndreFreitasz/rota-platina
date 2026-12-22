@@ -139,7 +139,7 @@ class Especialista:
             return _passo_demo(capitulo)
         texto = _dados(jogo, trofeus, {"capitulo_informado": capitulo, "pergunta_do_jogador": pergunta})
         texto += "\nQual é o próximo passo deste jogador rumo à platina?"
-        return self._validar(ProximoPasso, await self._chamar(FERRAMENTA_PASSO, texto, 2000))
+        return self._validar(ProximoPasso, await self._chamar(FERRAMENTA_PASSO, texto, 4000))
 
     async def roteiro(self, jogo: Jogo, trofeus: list[Trofeu]) -> Roteiro:
         if self._cliente is None:
@@ -149,7 +149,7 @@ class Especialista:
             "\nMonte um roteiro geral da platina em 3 a 6 etapas (história, secundárias, colecionáveis,"
             " limpeza, platina), colocando cada troféu em uma etapa. Use tipo 'geral'."
         )
-        return self._validar(Roteiro, await self._chamar(FERRAMENTA_ROTEIRO, texto, 6000))
+        return self._validar(Roteiro, await self._chamar(FERRAMENTA_ROTEIRO, texto, 10000))
 
 
 def _passo_demo(capitulo: str | None) -> ProximoPasso:
