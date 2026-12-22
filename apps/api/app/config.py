@@ -21,9 +21,9 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr | None = None
     claude_model: str = "claude-sonnet-5-5"
 
-    # Origens que podem chamar a API pelo navegador. "app://rota-platina" é o app de PC.
+    # Origens que podem chamar a API pelo navegador: o site publicado, o app de PC e o desenvolvimento local.
     cors_origins: list[str] = Field(
-        default_factory=lambda: ["http://localhost:3000", "app://rota-platina"]
+        default_factory=lambda: ["https://rota-platina.vercel.app", "app://rota-platina", "http://localhost:3000"]
     )
 
     # De onde vem o IP real do visitante. Ligue só o que corresponde a onde a API está publicada:

@@ -62,7 +62,15 @@ def _criar_engine():
     if url.startswith("sqlite"):
         return create_engine(url, connect_args={"check_same_thread": False})
     # Em funções sem servidor, poucas conexões por instância; o pre_ping descarta conexões que a Neon fechou.
-    return create_engine(url, pool_pre_ping=True, pool_size=2, max_overflow=3, pool_recycle=300)
+    # prepare_threshold=None: sem prepared statements no servidor, que o pooler da Neon (PgBouncer) pode perder.
+    return create_engine(
+        url,
+        pool_pre_ping=True,
+        pool_size=2,
+        max_overflow=3,
+        pool_recycle=300,
+        connect_args={"prepare_threshold": None},
+    )
 
 
 engine = _criar_engine()
