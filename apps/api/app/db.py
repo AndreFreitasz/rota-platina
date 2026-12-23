@@ -86,6 +86,20 @@ class JogoMeta(Base):
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
 
 
+class PassoSalvo(Base):
+    """Último próximo passo de cada conta em cada jogo, com a impressão dos troféus conquistados naquele
+    momento. Enquanto os troféus do jogo não mudam na PSN, o passo é reaproveitado (sem gastar a IA)."""
+
+    __tablename__ = "passos"
+
+    usuario_id: Mapped[int] = mapped_column(ForeignKey("usuarios.id", ondelete="CASCADE"), primary_key=True)
+    jogo_id: Mapped[str] = mapped_column(String(20), primary_key=True)
+    impressao: Mapped[str] = mapped_column(String(64))
+    conquistados: Mapped[str] = mapped_column(Text, default="[]")  # ids conquistados quando o passo foi gerado
+    dados: Mapped[str] = mapped_column(Text)
+    atualizado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+
+
 class RoteiroSalvo(Base):
     """Roteiro geral da IA por jogo: gerado uma vez e reaproveitado (rápido e sem gastar a IA de novo)."""
 

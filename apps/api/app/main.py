@@ -1,3 +1,4 @@
+import hashlib
 import json
 import time
 from contextlib import asynccontextmanager
@@ -11,7 +12,7 @@ from slowapi.util import get_remote_address
 from sqlalchemy.orm import Session
 
 from app.config import Settings, get_settings
-from app.db import SessaoDB, UsuarioDB, banco, criar_tabelas
+from app.db import PassoSalvo, SessaoDB, UsuarioDB, agora, banco, criar_tabelas
 from app.schemas import (
     Jogo,
     JogoDetalhe,
@@ -419,11 +420,32 @@ async def proximo_passo(
     psn: ProvedorPSN = Depends(provedor),
     ia: Especialista = Depends(especialista),
 ):
-    _conferir_ia(usuario, db)
     jogo, trofeus = await _jogo_e_trofeus(db, psn, online_id, pedido.jogo_id)
+    conquistados = sorted(t.id for t in trofeus if t.conquistado)
+    impressao = hashlib.sha256(json.dumps(conquistados).encode()).hexdigest()
+    salvo = db.get(PassoSalvo, (usuario.id, pedido.jogo_id))
+    explicito = pedido.novo or pedido.capitulo or pedido.pergunta
+    # Sem troféu novo na PSN nesse jogo (e sem pedido explícito): o passo guardado volta, sem gastar a IA.
+    # Vale entre aparelhos, depois de sair e entrar, e com o tempo passando.
+    if salvo is not None and salvo.impressao == impressao and not explicito:
+        guardado = ProximoPasso.model_validate_json(salvo.dados)
+        guardado.guardado, guardado.trofeus_novos = True, []
+        return guardado
+    _conferir_ia(usuario, db)
     _gastar_cota(usuario, db)
     roteiro = metadados.roteiro_salvo(db, pedido.jogo_id)  # contexto pesquisado, sem custo extra
-    return await ia.proximo_passo(jogo, trofeus, pedido.capitulo, pedido.pergunta, pedido.feitos, roteiro)
+    passo = await ia.proximo_passo(jogo, trofeus, pedido.capitulo, pedido.pergunta, pedido.feitos, roteiro)
+    if salvo is not None:
+        antes = set(json.loads(salvo.conquistados or "[]"))
+        passo.trofeus_novos = [t.nome for t in trofeus if t.conquistado and t.id not in antes][:5]
+    if not pedido.pergunta:  # resposta a uma pergunta não substitui o passo guardado
+        dados = passo.model_copy(update={"trofeus_novos": [], "guardado": False}).model_dump_json()
+        if salvo is None:
+            db.add(PassoSalvo(usuario_id=usuario.id, jogo_id=pedido.jogo_id, impressao=impressao, conquistados=json.dumps(conquistados), dados=dados))
+        else:
+            salvo.impressao, salvo.conquistados, salvo.dados, salvo.atualizado_em = impressao, json.dumps(conquistados), dados, agora()
+        db.commit()
+    return passo
 
 
 @app.post("/guia/pergunta", response_model=RespostaEspecialista)
@@ -456,7 +478,7 @@ async def pergunta_ao_especialista(
             )
         _gastar_cota(usuario, db)
     roteiro = metadados.roteiro_salvo(db, pedido.jogo_id)
-    return await ia.perguntar(jogo, trofeus, pedido.pergunta, pedido.capitulo, roteiro, prazo)
+    return await ia.perguntar(jogo, trofeus, pedido.pergunta, pedido.capitulo, roteiro, prazo, pedido.conversa)
 
 
 @app.post("/guia/roteiro", response_model=Roteiro)

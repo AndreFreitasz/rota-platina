@@ -362,6 +362,7 @@ class Especialista:
         capitulo: str | None = None,
         roteiro: Roteiro | None = None,
         prazo: float | None = None,
+        conversa: list | None = None,
     ) -> RespostaEspecialista:
         if self._cliente is None:
             return _resposta_demo()
@@ -371,6 +372,9 @@ class Especialista:
             {
                 "pergunta_do_jogador": pergunta,
                 "capitulo_informado": capitulo,
+                "conversa_anterior": [
+                    {"pergunta": t.pergunta[:600], "resposta": t.resposta[:900]} for t in (conversa or [])[-3:]
+                ],
                 "roteiro_do_jogo": _roteiro_compacto(roteiro, trofeus),
             },
         )
@@ -380,6 +384,8 @@ class Especialista:
             "\nDiga sempre onde ir e quanto tempo leva, e dê o passo a passo concreto (missões em ordem, NPCs,"
             " locais, requisitos). Avise de perdíveis e escolhas sem volta. Se a pergunta for sobre uma linha"
             " de missões, liste todas as partes que faltam até o fim dela."
+            " Se a pergunta continuar a conversa anterior (ex.: 'e depois?', 'onde fica isso?'), responda em"
+            " continuidade, sem repetir o que já foi dito."
             "\nSe achar um vídeo útil no YouTube sobre isso, inclua em 'videos'."
         )
         bruto, vistas = await self._chamar(RespostaIA, FERRAMENTA_RESPOSTA, texto, 12000, pesquisar=True, max_buscas=5, prazo=prazo)

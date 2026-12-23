@@ -47,7 +47,7 @@ def test_acertar_a_senha_zera_as_falhas(cliente, conta, monkeypatch):
 def test_cota_diaria_de_ia_por_conta(cliente, conta_com_psn, monkeypatch):
     cabecalhos, _, _ = conta_com_psn
     monkeypatch.setattr(main.settings, "limite_ia_por_dia", 2)
-    codigos = [cliente.post("/guia/proximo-passo", json={"jogo_id": JOGO}, headers=cabecalhos).status_code for _ in range(3)]
+    codigos = [cliente.post("/guia/proximo-passo", json={"jogo_id": JOGO, "novo": True}, headers=cabecalhos).status_code for _ in range(3)]
     assert codigos == [200, 200, 429]
     r = cliente.post("/guia/roteiro", json={"jogo_id": JOGO}, headers=cabecalhos)
     assert r.status_code == 429
@@ -58,7 +58,7 @@ def test_jogo_inexistente_nao_gasta_cota(cliente, conta_com_psn, monkeypatch):
     cabecalhos, _, _ = conta_com_psn
     monkeypatch.setattr(main.settings, "limite_ia_por_dia", 1)
     assert cliente.post("/guia/roteiro", json={"jogo_id": "NPWR00001_00"}, headers=cabecalhos).status_code == 404
-    assert cliente.post("/guia/proximo-passo", json={"jogo_id": JOGO}, headers=cabecalhos).status_code == 200
+    assert cliente.post("/guia/proximo-passo", json={"jogo_id": JOGO, "novo": True}, headers=cabecalhos).status_code == 200
 
 
 def test_falha_da_ia_vira_503_sem_detalhes(cliente, conta_com_psn):
@@ -536,3 +536,58 @@ async def test_proximo_passo_aponta_um_trofeu_que_existe_e_ainda_falta():
     assert (await ia.proximo_passo(jogo, trofeus, None, None)).trofeu_id is None  # inventado some
     # troféu já conquistado vai enxuto (sem descrição): menos texto, resposta mais rápida
     assert feito.descricao not in pedidos[0] or not feito.descricao
+
+
+def test_proximo_passo_so_gasta_ia_quando_os_trofeus_mudam(cliente, conta_com_psn, monkeypatch):
+    # Sair e entrar, ou o tempo passar, não gera outro passo: só troféu novo na PSN (ou pedido explícito).
+    from app.main import app as aplicacao
+    from app.main import especialista as dependencia
+    from app.schemas import ProximoPasso
+    from app.services.especialista import Especialista
+
+    chamadas = []
+
+    class Contada(Especialista):
+        async def proximo_passo(self, jogo, trofeus, *a, **k):
+            chamadas.append(1)
+            falta = next(t for t in trofeus if not t.conquistado)
+            return ProximoPasso(titulo=f"Passo {len(chamadas)}", detalhe="d", trofeu_id=falta.id)
+
+    aplicacao.dependency_overrides[dependencia] = lambda: Contada("demo", None, "x")
+    cabecalhos, _, _ = conta_com_psn
+    try:
+        primeiro = cliente.post("/guia/proximo-passo", json={"jogo_id": JOGO}, headers=cabecalhos).json()
+        de_novo = cliente.post("/guia/proximo-passo", json={"jogo_id": JOGO}, headers=cabecalhos).json()
+        assert len(chamadas) == 1 and de_novo["titulo"] == primeiro["titulo"] and de_novo["guardado"] is True
+
+        # troféu novo na PSN: impressão muda e vem passo novo, dizendo o que foi conquistado
+        from app.services.psn import ProvedorDemo
+
+        original = ProvedorDemo.trofeus
+
+        async def com_um_a_mais(self, online_id, jogo_id, plataforma):
+            lista = await original(self, online_id, jogo_id, plataforma)
+            alvo = next(t for t in lista if not t.conquistado)
+            return [t.model_copy(update={"conquistado": True}) if t.id == alvo.id else t for t in lista]
+
+        monkeypatch.setattr(ProvedorDemo, "trofeus", com_um_a_mais)
+        from app.services import cache
+
+        cache.esquecer_memoria()
+        novo = cliente.post("/guia/proximo-passo", json={"jogo_id": JOGO}, headers=cabecalhos).json()
+        assert len(chamadas) == 2 and novo["guardado"] is False and len(novo["trofeus_novos"]) == 1
+
+        # "Marcar como feito" pede passo novo mesmo sem troféu novo
+        cliente.post("/guia/proximo-passo", json={"jogo_id": JOGO, "novo": True}, headers=cabecalhos)
+        assert len(chamadas) == 3
+    finally:
+        aplicacao.dependency_overrides.pop(dependencia, None)
+
+
+def test_pergunta_leva_a_conversa_anterior(cliente, conta_com_psn):
+    cabecalhos, _, _ = conta_com_psn
+    conversa = [{"pergunta": "Como começo a linha do ferreiro?", "resposta": "Fale com Brann na forja."}]
+    r = cliente.post("/guia/pergunta", json={"jogo_id": JOGO, "pergunta": "E depois?", "conversa": conversa}, headers=cabecalhos)
+    assert r.status_code == 200
+    longa = cliente.post("/guia/pergunta", json={"jogo_id": JOGO, "pergunta": "E depois?", "conversa": conversa * 5}, headers=cabecalhos)
+    assert longa.status_code == 422

@@ -60,6 +60,8 @@ class PedidoProximoPasso(BaseModel):
     pergunta: Annotated[str, StringConstraints(max_length=500)] | None = None
     # Passos que o jogador marcou como feitos neste jogo, para a IA não repetir.
     feitos: list[Annotated[str, StringConstraints(max_length=120)]] = Field(default_factory=list, max_length=8)
+    # True em "Marcar como feito": pede um passo novo mesmo sem troféu novo na PSN.
+    novo: bool = False
 
 
 class ProximoPasso(BaseModel):
@@ -75,6 +77,9 @@ class ProximoPasso(BaseModel):
     trofeu_id: int | None = Field(
         default=None, description="ID (da lista) do troféu que este passo busca; null se não for um troféu específico."
     )
+    # Preenchidos pela API (a IA não mexe): troféus ganhos desde o passo anterior e se veio guardado.
+    trofeus_novos: list[str] = Field(default_factory=list, description="Deixe vazio.")
+    guardado: bool = Field(default=False, description="Deixe false.")
 
 
 class PedidoRoteiro(BaseModel):
@@ -147,8 +152,15 @@ class Roteiro(BaseModel):
     pesquisado: bool = False  # montado com pesquisa na web (sem ela, vale só 1 dia)
 
 
+class TurnoConversa(BaseModel):
+    pergunta: Annotated[str, StringConstraints(max_length=1000)]
+    resposta: Annotated[str, StringConstraints(max_length=2000)]
+
+
 class PedidoPergunta(BaseModel):
     jogo_id: JogoId
+    # Últimas perguntas e respostas desta conversa, para a IA entender continuações ("e depois?").
+    conversa: list[TurnoConversa] = Field(default_factory=list, max_length=4)
     pergunta: Annotated[str, StringConstraints(strip_whitespace=True, min_length=3, max_length=1000)]
     capitulo: Annotated[str, StringConstraints(max_length=80)] | None = None
 

@@ -16,6 +16,7 @@ import type {
   RoteiroCompleto,
   SessaoCriada,
   Trofeu,
+  TurnoConversa,
   Usuario,
   Video,
 } from "./tipos";
@@ -212,11 +213,14 @@ export async function buscarJogos(): Promise<Jogo[]> {
   return pedir<Jogo[]>("/eu/jogos", { demorado: true }); // PSN fria pode levar mais de 25 s
 }
 
+// O servidor guarda o passo de cada jogo e só pede um novo à IA quando os troféus do jogo mudam na PSN
+// (ou com novo: true, em "Marcar como feito"). Chamar ao abrir o guia é barato.
 export async function buscarProximoPasso(params: {
   jogoId: string;
   capitulo?: string;
   pergunta?: string;
   indiceExemplo?: number;
+  novo?: boolean;
 }): Promise<ProximoPasso> {
   if (!API) return passosExemplo[(params.indiceExemplo ?? 0) % passosExemplo.length];
   const passo = await pedir<ProximoPasso>("/guia/proximo-passo", {
@@ -227,6 +231,7 @@ export async function buscarProximoPasso(params: {
       capitulo: params.capitulo,
       pergunta: params.pergunta?.slice(0, 500),
       feitos: passosFeitos(params.jogoId),
+      novo: params.novo ?? false,
     }),
   });
   if (!params.pergunta) lembrarPasso(params.jogoId, passo);
@@ -480,6 +485,7 @@ export async function perguntarAoEspecialista(params: {
   jogoId: string;
   pergunta: string;
   capitulo?: string;
+  conversa?: TurnoConversa[]; // turnos anteriores do bate-papo (os 3 últimos vão para a IA)
 }): Promise<RespostaEspecialista> {
   const pergunta = params.pergunta.trim().slice(0, 1000);
   if (pergunta.length < 3) throw new ErroDaApi("Escreva a sua dúvida com um pouco mais de detalhe.", 422);
@@ -487,6 +493,11 @@ export async function perguntarAoEspecialista(params: {
   return pedir<RespostaEspecialista>("/guia/pergunta", {
     method: "POST",
     demorado: "pesquisa",
-    body: JSON.stringify({ jogo_id: params.jogoId, pergunta, capitulo: params.capitulo }),
+    body: JSON.stringify({
+      jogo_id: params.jogoId,
+      pergunta,
+      capitulo: params.capitulo,
+      conversa: (params.conversa ?? []).slice(-3).map((t) => ({ pergunta: t.pergunta.slice(0, 1000), resposta: t.resposta.slice(0, 2000) })),
+    }),
   });
 }

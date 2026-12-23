@@ -150,6 +150,13 @@ export interface ProximoPasso {
   pergunta?: string | null;
   trofeus_relacionados?: number[];
   trofeu_id?: number | null; // o troféu que este passo busca
+  trofeus_novos?: string[]; // troféus ganhos na PSN desde o passo anterior (o passo foi refeito por isso)
+  guardado?: boolean; // true: é o passo salvo no servidor (os troféus do jogo não mudaram, nada de IA)
+}
+
+export interface TurnoConversa {
+  pergunta: string;
+  resposta: string;
 }
 
 export interface EtapaRoteiro {
