@@ -5,8 +5,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 
+import { AvisoTrofeusNovos, ProgressoPasso, textoTrofeusNovos } from "@/components/AvisoPasso";
 import { falaDaResposta } from "@/components/CartaoResposta";
-import { Especialista, useConversa } from "@/components/Especialista";
+import { Especialista, turnosDaConversa, useConversa } from "@/components/Especialista";
 import { CartaoTrofeu } from "@/components/CartaoTrofeu";
 import { HeroiDoJogo } from "@/components/HeroiDoJogo";
 import { ETAPAS_PASSO, ETAPAS_ROTEIRO, EsperaPesquisa } from "@/components/EsperaPesquisa";
@@ -19,6 +20,7 @@ import {
   buscarProximoPasso,
   buscarRoteiro,
   buscarTrofeus,
+  lembrarPasso,
   marcarPassoFeito,
   passoGuardado,
   perguntarAoEspecialista,
@@ -128,9 +130,14 @@ function GuiaDoJogo({
 }) {
   const [aba, setAba] = useState<Aba>("agora");
   const [meta, setMeta] = useState<MetaJogo | null>(metaInicial ?? metaDoJogo(jogo));
-  const [versao, setVersao] = useState(0);
   const [capitulo, setCapitulo] = useState<string | undefined>();
+  // Cada pedido do próximo passo. "novo" só em "Marcar como feito" (pede outro passo à IA mesmo sem troféu
+  // novo); "feitos" conta os passos marcados nesta visita (no modo demonstração escolhe o passo de exemplo).
+  const [pedidoPasso, setPedidoPasso] = useState({ vez: 0, novo: false, feitos: 0 });
+  // O último passo guardado neste aparelho aparece na hora; a API confere os troféus na PSN logo em seguida.
   const [passo, setPasso] = useState<ProximoPasso | null>(() => passoGuardado(jogo.id));
+  // Troféus ganhos na PSN desde o passo anterior (só da resposta desta visita, nunca do que ficou guardado).
+  const [trofeusNovos, setTrofeusNovos] = useState<string[]>([]);
   // Troféus do jogo, para mostrar o troféu que o próximo passo busca (nome, descrição, ícone e progresso).
   const [listaTrofeus, setListaTrofeus] = useState<Trofeu[] | null>(trofeus ?? null);
   useEffect(() => {
@@ -138,12 +145,16 @@ function GuiaDoJogo({
     buscarTrofeus(jogo.id).then(setListaTrofeus).catch(() => undefined);
   }, [passo?.trofeu_id, listaTrofeus, jogo.id]);
   const trofeuDoPasso = passo?.trofeu_id != null ? listaTrofeus?.find((t) => t.id === passo.trofeu_id) : undefined;
-  const [pensando, setPensando] = useState(false);
+  // Troféu já conquistado nunca aparece como alvo do passo (nem se acabou de chegar na lista de novos).
+  const trofeuAlvo = trofeuDoPasso && !trofeuDoPasso.conquistado && !trofeusNovos.includes(trofeuDoPasso.nome) ? trofeuDoPasso : undefined;
+  // "conferindo": abrir o guia (a API só chama a IA se os troféus mudaram). "refazendo": a IA vai montar outro.
+  const [carregandoPasso, setCarregandoPasso] = useState<"conferindo" | "refazendo" | null>(null);
   const [erroPasso, setErroPasso] = useState<string | null>(null);
+  const tituloPasso = useRef<HTMLHeadingElement>(null);
   const reduzir = useReducedMotion();
   const voz = useVoz();
 
-  // Especialista: histórico da sessão (mais recente primeiro), a pergunta em pesquisa e o último erro.
+  // Especialista: conversa da sessão (mais antiga primeiro), a pergunta em pesquisa e o último erro.
   const conversa = useConversa(jogo.id);
   const [pendente, setPendente] = useState<{ pergunta: string; desde: number } | null>(null);
   const [falha, setFalha] = useState<{ pergunta: string; porVoz: boolean; mensagem: string } | null>(null);
@@ -166,22 +177,32 @@ function GuiaDoJogo({
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só ao abrir o jogo
   }, [jogo.id]);
 
-  // O próximo passo fica guardado: abrir o guia de novo não chama a IA. Ela só é chamada
-  // na primeira vez, ao marcar um passo como feito ou ao escolher o capítulo.
+  // Ao abrir, sempre pergunta à API, sem "novo": o servidor guarda o passo de cada jogo e só chama a IA
+  // quando os troféus conquistados mudaram na PSN (aí devolve trofeus_novos). Enquanto isso, fica na tela
+  // o passo guardado neste aparelho. "Marcar como feito" e o capítulo pedem um passo novo de propósito.
   useEffect(() => {
     if (foraDaBiblioteca) return; // sem progresso para guiar: a tela mostra a 1ª etapa do roteiro
-    if (versao === 0 && !capitulo && passoGuardado(jogo.id)) return;
     let vivo = true;
-    setPensando(true);
+    const { novo, feitos } = pedidoPasso;
+    setCarregandoPasso(novo || capitulo ? "refazendo" : "conferindo");
     setErroPasso(null);
-    buscarProximoPasso({ jogoId: jogo.id, capitulo, indiceExemplo: versao })
-      .then((p) => vivo && setPasso(p))
+    buscarProximoPasso({ jogoId: jogo.id, capitulo, indiceExemplo: feitos, ...(novo ? { novo: true } : {}) })
+      .then((p) => {
+        if (!vivo) return;
+        const novos = (p.trofeus_novos ?? []).filter(Boolean);
+        // Guardado sem a lista de novos: o aviso vale para esta visita, não para a próxima.
+        lembrarPasso(jogo.id, { ...p, trofeus_novos: [] });
+        setPasso(p);
+        setTrofeusNovos(novos);
+        // Troféu novo na PSN: a lista local ficou velha (o alvo do passo pode já estar conquistado).
+        if (novos.length) buscarTrofeus(jogo.id).then(setListaTrofeus).catch(() => undefined);
+      })
       .catch((e: Error) => vivo && setErroPasso(e.message))
-      .finally(() => vivo && setPensando(false));
+      .finally(() => vivo && setCarregandoPasso(null));
     return () => {
       vivo = false;
     };
-  }, [jogo.id, capitulo, versao, foraDaBiblioteca]);
+  }, [jogo.id, capitulo, pedidoPasso, foraDaBiblioteca]);
 
   // O roteiro é pedido uma vez: na biblioteca, quando a aba Roteiro abre; fora dela, no botão
   // "Montar o roteiro". Depois fica guardado no servidor e volta na hora.
@@ -200,17 +221,24 @@ function GuiaDoJogo({
 
   function marcarFeito() {
     if (passo) marcarPassoFeito(jogo.id, passo.titulo);
-    setVersao((v) => v + 1);
+    setTrofeusNovos([]);
+    setPedidoPasso((p) => ({ vez: p.vez + 1, novo: true, feitos: p.feitos + 1 }));
+  }
+
+  // Repete o último pedido do mesmo jeito (conferir ou refazer).
+  function tentarPassoDeNovo() {
+    setPedidoPasso((p) => ({ ...p, vez: p.vez + 1 }));
   }
 
   // Pergunta livre: a API pesquisa em guias e no YouTube (20 s a 2 min). Uma por vez.
+  // Os turnos anteriores vão junto, para a IA entender continuações ("e depois?").
   async function perguntar(texto: string, porVoz: boolean) {
     if (perguntando.current) return;
     perguntando.current = true;
     setPendente({ pergunta: texto, desde: Date.now() });
     setFalha(null);
     try {
-      const r = await perguntarAoEspecialista({ jogoId: jogo.id, pergunta: texto, capitulo });
+      const r = await perguntarAoEspecialista({ jogoId: jogo.id, pergunta: texto, capitulo, conversa: turnosDaConversa(conversa.itens) });
       conversa.adicionar(texto, r);
       if (porVoz) voz.falar(falaDaResposta(r));
     } catch (e) {
@@ -294,8 +322,68 @@ function GuiaDoJogo({
                   ) : (
                     montarRoteiro
                   ))}
+                {!foraDaBiblioteca && (
+                  <>
+                    {/* Com um passo na tela, conferir ou refazer não apaga nada: só a frase pequena aqui em cima.
+                        A espera grande só aparece quando ainda não há passo nenhum. */}
+                    <AnimatePresence initial={false}>
+                      {passo && carregandoPasso && <ProgressoPasso key="progresso" modo={carregandoPasso} />}
+                    </AnimatePresence>
+                    <AnimatePresence initial={false}>
+                      {trofeusNovos.length > 0 && !carregandoPasso && (
+                        <AvisoTrofeusNovos
+                          key="novos"
+                          nomes={trofeusNovos}
+                          aoFechar={() => {
+                            setTrofeusNovos([]);
+                            requestAnimationFrame(() => tituloPasso.current?.focus()); // o foco não se perde com o aviso
+                          }}
+                        />
+                      )}
+                    </AnimatePresence>
+                    {/* Anúncio para leitor de tela (a tela já mostra o aviso). */}
+                    <p className="sr-only" role="status">
+                      {trofeusNovos.length > 0 && !carregandoPasso ? `${textoTrofeusNovos(trofeusNovos)} Seu próximo passo foi atualizado.` : ""}
+                    </p>
+                  </>
+                )}
                 <AnimatePresence mode="wait" initial={false}>
-                  {foraDaBiblioteca ? null : pensando ? (
+                  {foraDaBiblioteca ? null : passo ? (
+                    <motion.article
+                      key={passo.titulo}
+                      className="cartao passo"
+                      aria-busy={carregandoPasso === "refazendo" || undefined}
+                      initial={reduzir ? false : { opacity: 0, x: 24 }}
+                      // Refazendo: o passo feito fica um pouco apagado até o próximo chegar (só opacidade).
+                      animate={{ opacity: carregandoPasso === "refazendo" ? 0.6 : 1, x: 0 }}
+                      exit={reduzir ? undefined : { opacity: 0, x: -24 }}
+                      transition={{ duration: reduzir ? 0 : duracao.transicao, ease: curva.saida }}
+                    >
+                      {trofeuAlvo && (
+                        <div className="passo__trofeu">
+                          <small className="rotulo">Troféu deste passo</small>
+                          <CartaoTrofeu trofeu={{ ...trofeuAlvo, como: null }} />
+                        </div>
+                      )}
+                      <small className="rotulo">Próximo passo</small>
+                      <h2 ref={tituloPasso} tabIndex={-1}>
+                        {semMarcas(passo.titulo)}
+                      </h2>
+                      <p>
+                        <TextoDestaque texto={passo.detalhe} />
+                      </p>
+                      <motion.button
+                        type="button"
+                        className="botao botao--claro"
+                        disabled={carregandoPasso === "refazendo"}
+                        whileTap={reduzir ? undefined : { scale: 0.97 }}
+                        transition={{ duration: duracao.micro }}
+                        onClick={marcarFeito}
+                      >
+                        Marcar como feito
+                      </motion.button>
+                    </motion.article>
+                  ) : carregandoPasso ? (
                     <motion.div
                       key="pensando"
                       initial={reduzir ? false : { opacity: 0 }}
@@ -311,52 +399,22 @@ function GuiaDoJogo({
                         compacta
                       />
                     </motion.div>
-                  ) : passo ? (
-                    <motion.article
-                      key={passo.titulo}
-                      className="cartao passo"
-                      initial={reduzir ? false : { opacity: 0, x: 24 }}
-                      animate={{ opacity: 1, x: 0 }}
-                      exit={reduzir ? undefined : { opacity: 0, x: -24 }}
-                      transition={{ duration: reduzir ? 0 : duracao.transicao, ease: curva.saida }}
-                    >
-                      {trofeuDoPasso && (
-                        <div className="passo__trofeu">
-                          <small className="rotulo">Troféu deste passo</small>
-                          <CartaoTrofeu trofeu={{ ...trofeuDoPasso, como: null }} />
-                        </div>
-                      )}
-                      <small className="rotulo">Próximo passo</small>
-                      <h2>{semMarcas(passo.titulo)}</h2>
-                      <p>
-                        <TextoDestaque texto={passo.detalhe} />
-                      </p>
-                      <motion.button
-                        type="button"
-                        className="botao botao--claro"
-                        whileTap={reduzir ? undefined : { scale: 0.97 }}
-                        transition={{ duration: duracao.micro }}
-                        onClick={marcarFeito}
-                      >
-                        Marcar como feito
-                      </motion.button>
-                    </motion.article>
                   ) : null}
                 </AnimatePresence>
-                {erroPasso && !pensando && !foraDaBiblioteca && (
-                  <div className="aviso aviso--acao" role="alert">
+                {erroPasso && !carregandoPasso && !foraDaBiblioteca && (
+                  // Sem passo: erro de verdade. Com um passo na tela, ele continua valendo: aviso neutro.
+                  <div className={passo ? "aviso-neutro" : "aviso-erro"} role="alert">
                     <span>{erroPasso}</span>
-                    <button type="button" className="link-botao" onClick={() => setVersao((v) => v + 1)}>
+                    <button type="button" className="botao botao--secundario" onClick={tentarPassoDeNovo}>
                       Tentar de novo
                     </button>
                   </div>
                 )}
-                {!pensando &&
-                  passo?.pontos_de_atencao.map((p) => (
-                    <p key={p} className="perdivel" role="note">
-                      <strong>Atenção</strong> <TextoDestaque texto={p} />
-                    </p>
-                  ))}
+                {passo?.pontos_de_atencao.map((p) => (
+                  <p key={p} className="perdivel" role="note">
+                    <strong>Atenção</strong> <TextoDestaque texto={p} />
+                  </p>
+                ))}
               </div>
               <Especialista
                 pergunta={capitulo || foraDaBiblioteca ? null : passo?.pergunta}
@@ -366,7 +424,12 @@ function GuiaDoJogo({
                 pendente={pendente?.pergunta ?? null}
                 pendenteDesde={pendente?.desde ?? null}
                 erro={falha?.mensagem ?? null}
+                perguntaComErro={falha?.pergunta ?? null}
                 aoTentarDeNovo={falha ? () => perguntar(falha.pergunta, falha.porVoz) : undefined}
+                aoNovaConversa={() => {
+                  conversa.limpar();
+                  setFalha(null);
+                }}
               />
             </div>
           ) : roteiro ? (

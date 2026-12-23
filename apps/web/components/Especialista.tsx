@@ -1,13 +1,13 @@
 "use client";
 
 import { motion, useReducedMotion } from "motion/react";
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 
 import { curva, duracao } from "@/lib/movimento";
-import type { RespostaEspecialista } from "@/lib/tipos";
+import type { RespostaEspecialista, TurnoConversa } from "@/lib/tipos";
 import { useVoz } from "@/lib/useVoz";
 
-import { CartaoResposta } from "./CartaoResposta";
+import { CartaoResposta, textoDoTurno } from "./CartaoResposta";
 import { Emblema } from "./Emblema";
 import { ETAPAS_PERGUNTA, EsperaPesquisa } from "./EsperaPesquisa";
 import { Icone } from "./Icones";
@@ -45,38 +45,74 @@ function itemValido(x: unknown): x is ItemConversa {
   );
 }
 
-export function useConversa(jogoId: string) {
-  const chave = `rp_conversa_${jogoId}`;
-  const [itens, setItens] = useState<ItemConversa[]>([]);
-
-  useEffect(() => {
-    try {
-      const salvo = JSON.parse(sessionStorage.getItem(chave) ?? "[]") as unknown;
-      if (Array.isArray(salvo)) setItens(salvo.filter(itemValido).slice(0, GUARDAR));
-    } catch {
-      // Histórico ilegível: começa do zero.
-    }
-  }, [chave]);
-
-  const adicionar = useCallback(
-    (pergunta: string, resposta: RespostaEspecialista) => {
-      setItens((atual) => {
-        const nova = [{ id: Date.now(), pergunta, resposta }, ...atual].slice(0, GUARDAR);
-        try {
-          sessionStorage.setItem(chave, JSON.stringify(nova));
-        } catch {
-          // Sem armazenamento: o histórico vale só enquanto a página estiver aberta.
-        }
-        return nova;
-      });
-    },
-    [chave],
-  );
-
-  return { itens, adicionar };
+function lerConversa(chave: string): ItemConversa[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const salvo = JSON.parse(sessionStorage.getItem(chave) ?? "[]") as unknown;
+    if (!Array.isArray(salvo)) return [];
+    // Em ordem de chegada (o id é a hora da resposta). Históricos antigos vinham do mais novo para o mais antigo.
+    return salvo
+      .filter(itemValido)
+      .sort((a, b) => a.id - b.id)
+      .slice(-GUARDAR);
+  } catch {
+    return []; // Histórico ilegível: começa do zero.
+  }
 }
 
-// ---------- Caixa de perguntas ----------
+function gravarConversa(chave: string, itens: ItemConversa[]) {
+  try {
+    if (itens.length) sessionStorage.setItem(chave, JSON.stringify(itens));
+    else sessionStorage.removeItem(chave);
+  } catch {
+    // Sem armazenamento: a conversa vale só enquanto a página estiver aberta.
+  }
+}
+
+// Conversa de um jogo, da mais antiga para a mais nova (até 10 turnos).
+export function useConversa(jogoId: string) {
+  const chave = `rp_conversa_${jogoId}`;
+  // Lida já na montagem: a conversa guardada aparece pronta, sem animar nem ser anunciada de novo.
+  // O guia só monta no navegador (depois de carregar o jogo), então não há HTML do servidor para divergir.
+  const [estado, setEstado] = useState(() => ({ chave, itens: lerConversa(chave) }));
+  if (estado.chave !== chave) setEstado({ chave, itens: lerConversa(chave) });
+  const itens = estado.chave === chave ? estado.itens : [];
+
+  const adicionar = useCallback((pergunta: string, resposta: RespostaEspecialista) => {
+    setEstado((atual) => {
+      const id = Math.max(Date.now(), (atual.itens[atual.itens.length - 1]?.id ?? 0) + 1);
+      const novos = [...atual.itens, { id, pergunta, resposta }].slice(-GUARDAR);
+      gravarConversa(atual.chave, novos);
+      return { chave: atual.chave, itens: novos };
+    });
+  }, []);
+
+  const limpar = useCallback(() => {
+    setEstado((atual) => {
+      gravarConversa(atual.chave, []);
+      return { chave: atual.chave, itens: [] };
+    });
+  }, []);
+
+  return { itens, adicionar, limpar };
+}
+
+// Turnos anteriores como contexto para a IA (a API usa os 3 últimos).
+export function turnosDaConversa(itens: ItemConversa[]): TurnoConversa[] {
+  return itens.map((item) => ({ pergunta: item.pergunta, resposta: textoDoTurno(item.resposta) }));
+}
+
+// ---------- Bate-papo ----------
+
+// Nome de quem responde, em cima de cada resposta (o turno já tem o rótulo para leitor de tela).
+function AutorEspecialista() {
+  return (
+    <p className="turno__autor" aria-hidden="true">
+      <Emblema nivel="platina" tamanho={16} decorativo />
+      <span>Especialista</span>
+    </p>
+  );
+}
 
 export function Especialista({
   pergunta,
@@ -87,32 +123,45 @@ export function Especialista({
   pendente = null,
   pendenteDesde = null,
   erro = null,
+  perguntaComErro = null,
   aoTentarDeNovo,
+  aoNovaConversa,
 }: {
   // Pergunta do próximo passo (ex.: "Em que capítulo você está?"), respondida pelos chips.
   pergunta?: string | null;
   capitulos?: string[];
   aoEscolherCapitulo: (capitulo: string) => void;
   aoPerguntar: (texto: string, porVoz: boolean) => void;
-  // Mais recente primeiro.
+  // Da mais antiga para a mais nova.
   conversa?: ItemConversa[];
   // Pergunta que está sendo pesquisada agora.
   pendente?: string | null;
   pendenteDesde?: number | null;
   erro?: string | null;
+  // A pergunta que falhou: continua no balão, com o erro no lugar da resposta.
+  perguntaComErro?: string | null;
   aoTentarDeNovo?: () => void;
+  aoNovaConversa?: () => void;
 }) {
   const [capitulo, setCapitulo] = useState<string | null>(null);
   const [texto, setTexto] = useState("");
   const [porVoz, setPorVoz] = useState(false);
   const [aviso, setAviso] = useState<string | null>(null);
   const [atalho, setAtalho] = useState("Ctrl+Enter");
+  const [confirmando, setConfirmando] = useState(false);
   const campo = useRef<HTMLTextAreaElement>(null);
+  const formulario = useRef<HTMLFormElement>(null);
+  const titulo = useRef<HTMLHeadingElement>(null);
+  const botaoNova = useRef<HTMLButtonElement>(null);
+  const botaoCancelar = useRef<HTMLButtonElement>(null);
+  const balaoPendente = useRef<HTMLElement>(null);
+  const respostas = useRef(new Map<number, HTMLElement>());
   const voz = useVoz();
   const reduzir = useReducedMotion();
   const id = useId();
   const pesquisando = Boolean(pendente);
   const curto = texto.trim().length < MINIMO;
+  const temConversa = conversa.length > 0;
 
   useEffect(() => {
     if (/Mac|iPhone|iPad/.test(navigator.userAgent)) setAtalho("⌘+Enter");
@@ -126,6 +175,50 @@ export function Especialista({
     el.style.height = `${el.scrollHeight + 2}px`;
   }, [texto]);
 
+  // Turnos que já estavam aqui quando a caixa montou (conversa guardada, volta para a aba Agora)
+  // aparecem prontos: sem entrada, sem rolagem e sem anúncio.
+  const [jaNaTela] = useState(() => new Set(conversa.map((c) => c.id)));
+  const ultimo = conversa[conversa.length - 1];
+  const respostaNova = ultimo && !jaNaTela.has(ultimo.id) ? ultimo : null;
+
+  // Ao mandar: a tela vai até a pergunta (suave; com movimento reduzido, direto). A espera fica logo abaixo.
+  useEffect(() => {
+    if (!pendente) return;
+    balaoPendente.current?.scrollIntoView?.({ behavior: reduzir ? "auto" : "smooth", block: "start" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- só quando uma pergunta sai
+  }, [pendente]);
+
+  // Quando a resposta chega, o começo dela fica à vista. Se o navegador segurou a tela mais abaixo (quem
+  // estava no campo) e o início subiu para trás das abas, volta até ele. Nunca vai para o fim da resposta.
+  useLayoutEffect(() => {
+    if (!respostaNova) return;
+    const el = respostas.current.get(respostaNova.id);
+    if (!el) return;
+    const margem = parseFloat(getComputedStyle(el).scrollMarginTop) || 0;
+    if (el.getBoundingClientRect().top < margem) el.scrollIntoView?.({ behavior: "auto", block: "start" });
+  }, [respostaNova]);
+
+  // "Fazer outra pergunta" só aparece quando o campo ficou longe, mais de meia tela abaixo (resposta longa).
+  // Perto dele, o atalho só cobriria o fim da resposta.
+  const [campoLonge, setCampoLonge] = useState(false);
+  useEffect(() => {
+    const el = formulario.current;
+    if (!el || typeof IntersectionObserver === "undefined") return;
+    const observador = new IntersectionObserver(([e]) => setCampoLonge(!e.isIntersecting && e.boundingClientRect.top > 0), {
+      rootMargin: "0px 0px 50% 0px",
+    });
+    observador.observe(el);
+    return () => observador.disconnect();
+  }, []);
+  const mostrarAtalho = temConversa && campoLonge && !pesquisando && !confirmando;
+
+  useEffect(() => {
+    if (confirmando) botaoCancelar.current?.focus();
+  }, [confirmando]);
+  useEffect(() => {
+    if (!temConversa) setConfirmando(false);
+  }, [temConversa]);
+
   function enviar() {
     const limpo = texto.trim();
     if (pesquisando) return;
@@ -135,6 +228,7 @@ export function Especialista({
       return;
     }
     setAviso(null);
+    setConfirmando(false);
     aoPerguntar(limpo.slice(0, LIMITE_PERGUNTA), porVoz);
     setTexto("");
     setPorVoz(false);
@@ -149,52 +243,78 @@ export function Especialista({
     });
   }
 
-  const atual = conversa[0];
-  const temHistorico = Boolean(atual);
+  function irParaCampo() {
+    formulario.current?.scrollIntoView?.({ behavior: reduzir ? "auto" : "smooth", block: "end" });
+    campo.current?.focus({ preventScroll: true });
+  }
 
-  // Respostas que já estavam no histórico quando a caixa montou (ex.: voltar para a aba Agora).
-  const [jaNaTela] = useState(() => new Set(conversa.map((c) => c.id)));
+  function cancelarNova() {
+    setConfirmando(false);
+    requestAnimationFrame(() => botaoNova.current?.focus());
+  }
 
-  // O histórico desliza (só transform, `layout="position"`) quando algo acima dele muda de altura:
-  // a espera aparece, a resposta nova chega no lugar dela, o erro aparece ou os chips de capítulo
-  // somem. O resto (digitar, o campo crescer) não mexe nele.
-  const chaveDoHistorico = `${atual?.id ?? 0}|${pendente ? 1 : 0}|${erro ? 1 : 0}|${pergunta ? 1 : 0}`;
-  const chaveAtual = useRef(chaveDoHistorico);
-  useLayoutEffect(() => {
-    chaveAtual.current = chaveDoHistorico;
+  function confirmarNova() {
+    setConfirmando(false);
+    aoNovaConversa?.();
+    // O botão some com a conversa. Com mouse e teclado o foco vai para o campo; no toque, para o título
+    // (focar o campo abriria o teclado sem a pessoa pedir).
+    const fino = typeof window.matchMedia === "function" && window.matchMedia("(pointer: fine)").matches;
+    (fino ? campo.current : titulo.current)?.focus();
+  }
+
+  // Entrada do balão e da resposta ("Entrar na tela" da skill): só opacidade e y. Revisão de movimento: agente animacao.
+  const entrada = (entra: boolean) => ({
+    initial: entra && !reduzir ? { opacity: 0, y: 8 } : false,
+    animate: { opacity: 1, y: 0 },
+    transition: { duration: reduzir ? 0 : duracao.transicao, ease: curva.saida },
   });
-
-  // Quem rolou para dentro do histórico fica parado: a ancoragem de rolagem do navegador segura o
-  // que está sendo lido, e deslizar por cima disso viraria um pulo. Enquanto o topo da tela estiver
-  // dentro do histórico (a raiz do observador vira uma linha no topo), a chave fica congelada no
-  // valor de quando a leitura começou, e o Motion nem mede. Congelar no mesmo valor não interrompe
-  // um deslize que já começou.
-  const historico = useRef<HTMLDivElement>(null);
-  const [chaveCongelada, setChaveCongelada] = useState<string | null>(null);
-  useEffect(() => {
-    const el = historico.current;
-    if (!el || typeof IntersectionObserver === "undefined") return;
-    const observador = new IntersectionObserver(([e]) => setChaveCongelada(e.isIntersecting ? chaveAtual.current : null), {
-      rootMargin: "0px 0px -100% 0px",
-    });
-    observador.observe(el);
-    return () => {
-      observador.disconnect();
-      setChaveCongelada(null);
-    };
-  }, [temHistorico]);
-
-  const dependenciaDoHistorico = reduzir ? "parado" : (chaveCongelada ?? chaveDoHistorico);
-  const transicaoHistorico = { duration: reduzir ? 0 : duracao.transicao, ease: curva.saida };
 
   return (
     <section className="especialista" aria-labelledby={`${id}-titulo`}>
       <header className="especialista__cabeca">
         <Emblema nivel="platina" tamanho={20} decorativo />
-        <h2 id={`${id}-titulo`}>Especialista Rota</h2>
+        <h2 id={`${id}-titulo`} ref={titulo} tabIndex={-1}>
+          Especialista Rota
+        </h2>
         <span className="especialista__ia">IA</span>
+        {temConversa && aoNovaConversa && !confirmando && (
+          <button
+            ref={botaoNova}
+            type="button"
+            className="especialista__nova"
+            disabled={pesquisando}
+            title={pesquisando ? "Espere a resposta chegar" : undefined}
+            onClick={() => setConfirmando(true)}
+          >
+            Nova conversa
+          </button>
+        )}
       </header>
       <p className="especialista__sub">Pesquisa guias de troféus e vídeos para responder com o onde, o quanto e o passo a passo.</p>
+
+      {confirmando && (
+        <div
+          className="especialista__confirmar"
+          role="group"
+          aria-labelledby={`${id}-confirmar`}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") cancelarNova();
+          }}
+        >
+          <p id={`${id}-confirmar`}>
+            <strong>Apagar esta conversa?</strong> {conversa.length === 1 ? "A pergunta e a resposta somem" : `As ${conversa.length} perguntas e respostas somem`} deste
+            aparelho.
+          </p>
+          <div className="especialista__confirmar-acoes">
+            <button type="button" className="botao botao--secundario" onClick={confirmarNova}>
+              Apagar conversa
+            </button>
+            <button ref={botaoCancelar} type="button" className="botao especialista__cancelar" onClick={cancelarNova}>
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
 
       {pergunta && (
         <div className="especialista__capitulo">
@@ -218,7 +338,83 @@ export function Especialista({
         </div>
       )}
 
+      {(temConversa || pendente || erro) && (
+        <div className="conversa">
+          {/* Da mais antiga para a mais nova. O balão de uma resposta que chegou já estava na tela como
+              pergunta pendente: não entra de novo. Só a resposta nova entra. */}
+          {conversa.map((item, i) => (
+            <Fragment key={item.id}>
+              <article className="turno turno--voce" aria-label="Você perguntou">
+                <p className="balao">{item.pergunta}</p>
+              </article>
+              <motion.article
+                ref={(el: HTMLElement | null) => {
+                  if (el) respostas.current.set(item.id, el);
+                  else respostas.current.delete(item.id);
+                }}
+                className="turno turno--ia"
+                aria-label="Especialista respondeu"
+                {...entrada(!jaNaTela.has(item.id))}
+              >
+                <AutorEspecialista />
+                <CartaoResposta pergunta={item.pergunta} resposta={item.resposta} aoOuvir={voz.falar} anterior={i < conversa.length - 1} emConversa />
+              </motion.article>
+            </Fragment>
+          ))}
+
+          {pendente && (
+            <>
+              <motion.article ref={balaoPendente} key="pendente" className="turno turno--voce" aria-label="Você perguntou" {...entrada(true)}>
+                <p className="balao">{pendente}</p>
+              </motion.article>
+              <div className="turno turno--ia">
+                <AutorEspecialista />
+                <EsperaPesquisa desde={pendenteDesde} etapas={ETAPAS_PERGUNTA} />
+              </div>
+            </>
+          )}
+
+          {erro && !pendente && (
+            <>
+              {perguntaComErro && (
+                <article className="turno turno--voce" aria-label="Você perguntou">
+                  <p className="balao">{perguntaComErro}</p>
+                </article>
+              )}
+              <div className="turno turno--ia">
+                <div className="aviso-erro" role="alert">
+                  <span>{erro}</span>
+                  {aoTentarDeNovo && (
+                    <button type="button" className="botao botao--secundario" onClick={aoTentarDeNovo}>
+                      Tentar de novo
+                    </button>
+                  )}
+                </div>
+              </div>
+            </>
+          )}
+        </div>
+      )}
+
+      {!temConversa && !pendente && !erro && (
+        <p className="especialista__vazio">
+          Pergunte o que quiser deste jogo: onde fica um colecionável, como pegar um troféu difícil, o que falta numa missão.
+        </p>
+      )}
+
+      {/* Conversa longa: um atalho gruda no rodapé da área do Especialista (acima da navegação) e leva ao
+          campo. Ocupa 0 px no fluxo; aparece e some só na opacidade (transição em CSS). */}
+      {temConversa && (
+        <div className="especialista__atalho" data-visivel={mostrarAtalho || undefined} inert={!mostrarAtalho}>
+          <button type="button" className="botao especialista__atalho-botao" onClick={irParaCampo}>
+            Fazer outra pergunta
+            <Icone nome="seta" tamanho={16} />
+          </button>
+        </div>
+      )}
+
       <form
+        ref={formulario}
         className="pergunta-caixa"
         onSubmit={(e) => {
           e.preventDefault();
@@ -237,7 +433,11 @@ export function Especialista({
           maxLength={LIMITE_PERGUNTA}
           aria-describedby={`${id}-dica${aviso ? ` ${id}-aviso` : ""}`}
           aria-invalid={aviso ? true : undefined}
-          placeholder="Ex.: Estou no capítulo 3. O que falta para terminar a missão do ferreiro sem perder o troféu?"
+          placeholder={
+            temConversa
+              ? "Continue a conversa. Ex.: E depois disso, para onde eu vou?"
+              : "Ex.: Estou no capítulo 3. O que falta para terminar a missão do ferreiro sem perder o troféu?"
+          }
           onChange={(e) => {
             setTexto(e.target.value);
             if (aviso) setAviso(null);
@@ -280,66 +480,10 @@ export function Especialista({
         </div>
       </form>
 
-      {pendente && <EsperaPesquisa pergunta={pendente} desde={pendenteDesde} etapas={ETAPAS_PERGUNTA} />}
-
-      {erro && !pendente && (
-        <div className="aviso-erro" role="alert">
-          <span>{erro}</span>
-          {aoTentarDeNovo && (
-            <button type="button" className="botao botao--secundario" onClick={aoTentarDeNovo}>
-              Tentar de novo
-            </button>
-          )}
-        </div>
-      )}
-
-      {atual && (
-        <div className="historico" ref={historico}>
-          {/* As anteriores ficam abertas também: as fontes de cada resposta nunca ficam escondidas.
-              Lista única com chave estável: a resposta que era a atual não remonta ao descer. */}
-          {conversa.flatMap((item, i) => {
-            // Só a resposta que chegou com a caixa aberta entra ("Entrar na tela"). Ao voltar para a aba
-            // Agora, quem já estava no histórico aparece pronto, sem repetir a entrada.
-            const entra = i === 0 && !reduzir && !jaNaTela.has(item.id);
-            const cartao = (
-              <motion.div
-                key={item.id}
-                layout={reduzir ? false : "position"}
-                layoutDependency={dependenciaDoHistorico}
-                initial={entra ? { opacity: 0, y: 8 } : false}
-                animate={{ opacity: 1, y: 0 }}
-                transition={transicaoHistorico}
-              >
-                <CartaoResposta pergunta={item.pergunta} resposta={item.resposta} aoOuvir={voz.falar} anterior={i > 0} />
-              </motion.div>
-            );
-            if (i !== 1) return [cartao];
-            return [
-              <motion.h3
-                key="titulo-anteriores"
-                className="historico__titulo"
-                layout={reduzir ? false : "position"}
-                layoutDependency={dependenciaDoHistorico}
-                transition={transicaoHistorico}
-              >
-                Perguntas anteriores nesta sessão
-              </motion.h3>,
-              cartao,
-            ];
-          })}
-        </div>
-      )}
-
-      {/* Aviso curto para leitor de tela; a resposta inteira não é lida sozinha. */}
+      {/* Anúncio curto e único quando a resposta chega; a resposta inteira não é lida sozinha. */}
       <p className="sr-only" aria-live="polite">
-        {atual && !pendente ? `Resposta pronta. ${atual.pergunta}` : ""}
+        {respostaNova && !pendente ? `Resposta pronta. ${respostaNova.pergunta}` : ""}
       </p>
-
-      {!atual && !pendente && !erro && (
-        <p className="especialista__vazio">
-          Pergunte o que quiser deste jogo: onde fica um colecionável, como pegar um troféu difícil, o que falta numa missão.
-        </p>
-      )}
     </section>
   );
 }

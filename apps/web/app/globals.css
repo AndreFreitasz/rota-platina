@@ -384,8 +384,6 @@ button { font: inherit; color: inherit; }
 }
 
 /* Cartão de resposta */
-.historico { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
-.historico__titulo { margin-top: 4px; font-family: var(--fonte-texto); font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-2); }
 .resposta { display: flex; flex-direction: column; gap: 14px; min-width: 0; padding: 16px; border-radius: 20px; background: var(--superficie); border: 1px solid var(--acento-borda); }
 .resposta--anterior { border-color: var(--linha); }
 .resposta__pergunta { display: flex; flex-direction: column; gap: 2px; padding-bottom: 12px; border-bottom: 1px solid var(--linha-suave); font-family: var(--fonte-titulo); font-size: 16px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
@@ -1181,3 +1179,89 @@ button { font: inherit; color: inherit; }
   .vitrine__texto strong { font-size: max(16px, calc(20px * var(--tema-escala, 1))); }
   .vitrine__texto span { font-size: 12.5px; }
 }
+
+/* =====================================================================
+   Próximo passo: conferindo na PSN e troféu novo
+   ===================================================================== */
+/* Linha discreta acima do passo: o passo da tela continua lá enquanto a API confere ou refaz. */
+.passo-progresso { display: flex; align-items: center; gap: 10px; min-height: 22px; padding: 0 6px; font-size: 13px; color: var(--texto-2); }
+.passo-progresso__frase { min-width: 0; }
+.passo-progresso__marca {
+  flex: none; width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid color-mix(in srgb, var(--acento) 24%, transparent); border-top-color: var(--acento-texto);
+  animation: girar 0.9s linear infinite;
+}
+/* Troféu novo: a conquista em destaque, na cor do jogo (fundo e borda); o texto fica em --texto. */
+.trofeus-novos {
+  display: flex; align-items: flex-start; gap: 12px; padding: 12px 6px 12px 14px; border-radius: 20px;
+  background: linear-gradient(120deg, color-mix(in srgb, var(--acento) 16%, var(--superficie)) 0%, color-mix(in srgb, var(--tema-base, var(--superficie)) 22%, var(--superficie)) 100%);
+  border: 1px solid var(--acento-borda);
+}
+.trofeus-novos__icone {
+  flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
+  background: var(--acento-suave); box-shadow: inset 0 0 0 1px var(--acento-borda); color: var(--acento-texto);
+}
+.trofeus-novos__texto { flex: 1; min-width: 0; padding-top: 2px; font-size: 15px; line-height: 1.4; color: var(--texto); overflow-wrap: anywhere; }
+.trofeus-novos__texto strong { font-weight: 650; }
+.trofeus-novos__sub { display: block; margin-top: 2px; font-size: 13.5px; color: var(--texto-3); }
+.trofeus-novos__fechar {
+  flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -6px 0 -6px -4px; border: 0; border-radius: 50%;
+  background: transparent; color: var(--texto-2); font-size: 24px; line-height: 1; cursor: pointer;
+}
+.trofeus-novos__fechar:hover { color: var(--texto); background: color-mix(in srgb, var(--fundo) 45%, transparent); }
+.passo h2:focus { outline: none; }
+.passo h2:focus-visible { outline: 2px solid var(--acento-texto); outline-offset: 4px; border-radius: 6px; }
+.passo .botao--claro:disabled { opacity: 0.7; cursor: progress; }
+
+/* =====================================================================
+   Especialista: bate-papo
+   Pergunta em balão à direita (cor do jogo só no fundo e na borda), resposta à esquerda com o selo,
+   da mais antiga para a mais nova, e o campo no fim.
+   ===================================================================== */
+.especialista__cabeca { flex-wrap: wrap; row-gap: 4px; }
+.especialista__cabeca h2:focus { outline: none; }
+.especialista__cabeca h2:focus-visible { outline: 2px solid var(--acento-texto); outline-offset: 3px; border-radius: 6px; }
+.especialista__nova {
+  display: inline-flex; align-items: center; min-height: 44px; margin: -10px -10px -10px auto; padding: 0 10px; border: 0; border-radius: var(--raio-pilula);
+  background: transparent; color: var(--texto-3); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer;
+}
+.especialista__nova:hover:not(:disabled) { background: color-mix(in srgb, var(--fundo) 40%, transparent); color: var(--texto); }
+.especialista__nova:disabled { color: var(--texto-2); opacity: 0.6; cursor: not-allowed; }
+.especialista__confirmar { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px; border-radius: 18px; background: var(--elevado); border: 1px solid var(--linha); }
+.especialista__confirmar p { font-size: 14px; color: var(--texto-3); }
+.especialista__confirmar strong { margin-right: 4px; color: var(--texto); }
+.especialista__confirmar-acoes { display: flex; flex-wrap: wrap; gap: 8px; }
+.especialista__cancelar { min-height: 44px; padding: 0 18px; color: var(--texto); }
+
+.conversa { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+/* Rolagem até um turno para abaixo das abas, que grudam no topo. */
+.turno { min-width: 0; scroll-margin-top: 88px; }
+/* Mais respiro entre uma troca e a próxima pergunta. */
+.turno--ia + .turno--voce { margin-top: 14px; }
+.turno--voce { align-self: flex-end; max-width: min(86%, 520px); }
+.balao {
+  padding: 11px 16px; border-radius: 20px 20px 6px 20px;
+  background: color-mix(in srgb, var(--acento) 16%, var(--elevado)); border: 1px solid var(--acento-borda);
+  color: var(--texto); font-size: 15px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.turno--ia { display: flex; flex-direction: column; gap: 8px; }
+.turno__autor { display: inline-flex; align-items: center; gap: 6px; padding-left: 4px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--texto-2); }
+
+/* Conversa longa: atalho para o campo, grudado no rodapé da área do Especialista (acima da barra do
+   celular). Não ocupa espaço no fluxo (altura 0, o gap é descontado); só a opacidade muda. */
+.especialista__atalho { position: sticky; bottom: 96px; z-index: 4; display: flex; justify-content: center; height: 0; margin-top: -14px; pointer-events: none; }
+.especialista__atalho-botao {
+  gap: 8px; min-height: 44px; padding: 0 18px; translate: 0 calc(-100% - 10px); opacity: 0;
+  background: var(--elevado); border-color: var(--acento-borda); color: var(--texto); font-size: 14px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); transition: opacity 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.especialista__atalho-botao .icone { color: var(--acento-texto); }
+/* Rótulo do chip ("Onde", "Tempo") nunca quebra no meio quando o valor é longo. */
+.chip-info__rotulo { flex: none; }
+.especialista__atalho[data-visivel] .especialista__atalho-botao { opacity: 1; pointer-events: auto; }
+.pergunta-caixa { scroll-margin-bottom: 104px; }
+@media (min-width: 960px) {
+  .especialista__atalho { bottom: 24px; }
+  .pergunta-caixa { scroll-margin-bottom: 24px; }
+}
+

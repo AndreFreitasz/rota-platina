@@ -14,6 +14,14 @@ export function falaDaResposta(r: RespostaEspecialista): string {
   return [semMarcas(r.resposta), passos && `Passo a passo. ${passos}`].filter(Boolean).join(" ");
 }
 
+// Uma resposta como contexto para a próxima pergunta do bate-papo: o texto e os passos numerados,
+// sem as marcas de destaque, cortado em 2.000 caracteres (o limite da API por turno).
+export const LIMITE_TURNO = 2000;
+export function textoDoTurno(r: RespostaEspecialista): string {
+  const passos = r.passos.map((p, i) => `${i + 1}. ${semMarcas(p)}`).join("\n");
+  return [semMarcas(r.resposta).trim(), passos && `Passo a passo:\n${passos}`].filter(Boolean).join("\n\n").slice(0, LIMITE_TURNO);
+}
+
 function paragrafos(texto: string): string[] {
   return texto
     .split(/\n\s*\n/)
@@ -28,24 +36,31 @@ export function CartaoResposta({
   resposta: r,
   aoOuvir,
   anterior = false,
+  emConversa = false,
 }: {
   pergunta: string;
   resposta: RespostaEspecialista;
   aoOuvir?: (texto: string) => void;
   // Respostas mais antigas da sessão: mesmo conteúdo, visual mais discreto.
   anterior?: boolean;
+  // No bate-papo a pergunta já está no balão logo acima e o turno inteiro é o <article>:
+  // o cartão vira um bloco simples, sem repetir a pergunta. O resto não muda.
+  emConversa?: boolean;
 }) {
   // Decidido já no primeiro quadro: se o botão "Ouvir" aparecesse um quadro depois, o cartão cresceria
   // e o histórico abaixo daria um pulo logo depois da entrada. O cartão só existe no navegador (o
   // histórico vem do sessionStorage), então não há HTML do servidor para divergir.
   const [podeFalar] = useState(() => typeof window !== "undefined" && "speechSynthesis" in window);
+  const Raiz = emConversa ? "div" : "article";
 
   return (
-    <article className={anterior ? "resposta resposta--anterior" : "resposta"}>
-      <p className="resposta__pergunta">
-        <span className="resposta__voce">Você perguntou</span>
-        {pergunta}
-      </p>
+    <Raiz className={anterior ? "resposta resposta--anterior" : "resposta"}>
+      {!emConversa && (
+        <p className="resposta__pergunta">
+          <span className="resposta__voce">Você perguntou</span>
+          {pergunta}
+        </p>
+      )}
 
       {(r.onde || r.tempo) && (
         <ul className="resposta__chips">
@@ -116,6 +131,6 @@ export function CartaoResposta({
           </button>
         </div>
       )}
-    </article>
+    </Raiz>
   );
 }
