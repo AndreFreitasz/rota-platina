@@ -395,7 +395,7 @@ async def _jogo_e_trofeus(db: Session, psn: ProvedorPSN, online_id: str, jogo_id
     if meta is None or not meta.titulo_id:
         raise HTTPException(404, "Abra esse jogo pela busca primeiro.")
     plataforma = meta.plataforma or "PS5"
-    dados = await psn.trofeus_do_titulo(meta.titulo_id, plataforma)
+    dados = await psn.trofeus_do_titulo(meta.titulo_id, plataforma, meta.nome)
     trofeus = [Trofeu.model_validate(t) for t in dados["trofeus"]]
     return _jogo_de_fora(jogo_id, meta.nome, plataforma, trofeus), trofeus
 
@@ -621,12 +621,13 @@ async def jogo_pelo_titulo(
     if meu is not None:  # já está na biblioteca: os troféus vêm da conta do jogador, sem passar pela loja
         dados = {"jogo_id": meu.id, "trofeus": []}
     else:
-        dados = await psn.trofeus_do_titulo(titulo_id, plataforma)
+        dados = await psn.trofeus_do_titulo(titulo_id, plataforma, meta.nome if meta else None)
         meu = next((j for j in meus if j.id == dados["jogo_id"]), None)
     jogo_id = dados["jogo_id"]
     nome = (meu.nome if meu else None) or (meta.nome if meta else None) or titulo_id
     meta = await metadados.garantir_meta(
-        db, psn, nome=nome, jogo_id=jogo_id, titulo_id=titulo_id, plataforma=plataforma, vinculo_da_psn=True
+        db, psn, nome=nome, jogo_id=jogo_id, titulo_id=titulo_id, plataforma=plataforma,
+        vinculo_da_psn=not dados.get("por_nome", False)
     )
     if meu is not None:
         trofeus = await psn.trofeus(online_id, meu.id, meu.plataforma or plataforma)

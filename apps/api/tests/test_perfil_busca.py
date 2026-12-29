@@ -41,7 +41,7 @@ class PSNContada(ProvedorDemo):
         self.chamadas.append(("buscar", (termo,)))
         return await super().buscar(termo)
 
-    async def trofeus_do_titulo(self, titulo_id, plataforma):
+    async def trofeus_do_titulo(self, titulo_id, plataforma, nome=None):
         self.chamadas.append(("trofeus_do_titulo", (titulo_id, plataforma)))
         return await super().trofeus_do_titulo(titulo_id, plataforma)
 
@@ -437,3 +437,61 @@ def test_vitrine_so_com_platinas_da_conta(cliente, conta_com_psn):
     assert cliente.put("/eu/perfil", json={"vitrine": ["NPWR99999_00"]}, headers=cabecalhos).status_code == 422  # não platinado
     assert cliente.put("/eu/perfil", json={"vitrine": ["NPWR99997_00"] * 2}, headers=cabecalhos).status_code == 422
     assert cliente.put("/eu/perfil", json={"vitrine": ["NPWR00001_00"] * 4}, headers=cabecalhos).status_code == 422
+
+
+# ---------- Jogos fora da biblioteca: ID completo na PSN e segunda tentativa pelo nome ----------
+
+
+def _psn_falsa(monkeypatch, titulos_por_id, referencia):
+    """PSN falsa no nível HTTP: guarda os IDs pedidos e só conhece o formato completo (com _00)."""
+    import psnawp_api
+    from psnawp_api.models.game_title import GameTitle
+
+    pedidos = []
+
+    def get(url, params=None, **_):
+        if "npTitleIds" in (params or {}):
+            pedidos.append(params["npTitleIds"].strip(","))
+            achado = titulos_por_id.get(pedidos[-1])
+            corpo = {"titles": [{"trophyTitles": [{"npCommunicationId": achado}] if achado else []}]}
+        elif "npCommunicationIds" in url:
+            corpo = {"trophies": [{"trophyId": 0, "trophyType": "platinum", "trophyName": "Elden Lord", "trophyDetail": "x", "trophyHidden": False}], "totalItemCount": 1}
+        else:
+            corpo = {"trophyTitles": referencia, "totalItemCount": len(referencia)}
+        return SimpleNamespace(json=lambda: corpo)
+
+    class Cliente:
+        def __init__(self, _):
+            self.authenticator = SimpleNamespace(get=get, post=get)
+
+        def game_title(self, titulo_id, plataforma, account_id):
+            return GameTitle.from_title_id(self.authenticator, titulo_id, plataforma, account_id)
+
+    monkeypatch.setattr(psnawp_api, "PSNAWP", Cliente)
+    monkeypatch.setattr(cache, "contar_varios", lambda tetos: [True] * len(tetos))
+    return pedidos
+
+
+@pytest.mark.anyio
+async def test_trofeus_do_titulo_pede_o_id_completo_a_psn(monkeypatch):
+    from app.services.psn import ProvedorPSNAWP
+
+    pedidos = _psn_falsa(monkeypatch, {"PPSA04610_00": "NPWR22810_00"}, [])
+    r = await ProvedorPSNAWP("npsso-de-teste-123").trofeus_do_titulo("PPSA04610", "PS5", "ELDEN RING")
+    assert pedidos == ["PPSA04610_00"] and r["jogo_id"] == "NPWR22810_00" and r["trofeus"][0]["nome"] == "Elden Lord"
+
+
+@pytest.mark.anyio
+async def test_trofeus_de_outra_regiao_sao_achados_so_pelo_nome_exato(monkeypatch):
+    from app.services.psn import JogoNaoEncontrado, ProvedorPSNAWP
+
+    referencia = [
+        {"npCommunicationId": "NPWR00001_00", "trophyTitleName": "ELDEN RING NIGHTREIGN", "trophyTitlePlatform": "PS5"},
+        {"npCommunicationId": "NPWR00002_00", "trophyTitleName": "ELDEN RING™", "trophyTitlePlatform": "PS4"},
+        {"npCommunicationId": "NPWR00003_00", "trophyTitleName": "ELDEN RING™", "trophyTitlePlatform": "PS5"},
+    ]
+    _psn_falsa(monkeypatch, {}, referencia)
+    provedor = ProvedorPSNAWP("npsso-de-teste-123")
+    assert (await provedor.trofeus_do_titulo("PPSA04611", "PS5", "ELDEN RING"))["jogo_id"] == "NPWR00003_00"
+    with pytest.raises(JogoNaoEncontrado):
+        await provedor.trofeus_do_titulo("PPSA04612", "PS5", "ELDEN")

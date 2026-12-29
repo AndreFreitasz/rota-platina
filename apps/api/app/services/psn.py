@@ -22,7 +22,7 @@ from fastapi.concurrency import run_in_threadpool
 
 from app.schemas import ContagemTrofeus, Jogo, Nivel, Trofeu
 from app.services import cache
-from app.services.tema import escolher_imagens, generos_dos_detalhes, plataforma_do_titulo, titulo_do_produto
+from app.services.tema import id_na_psn, escolher_imagens, generos_dos_detalhes, plataforma_do_titulo, titulo_do_produto
 
 NIVEL_PSN: dict[str, Nivel] = {"bronze": "bronze", "silver": "prata", "gold": "ouro", "platinum": "platina"}
 
@@ -80,7 +80,7 @@ class ProvedorPSN(Protocol):
 
     async def detalhes(self, titulo_id: str) -> dict[str, Any]: ...
 
-    async def trofeus_do_titulo(self, titulo_id: str, plataforma: str) -> dict[str, Any]: ...
+    async def trofeus_do_titulo(self, titulo_id: str, plataforma: str, nome: str | None = None) -> dict[str, Any]: ...
 
 
 def _contagem(conjunto) -> ContagemTrofeus:
@@ -369,7 +369,7 @@ class ProvedorPSNAWP:
             plataforma = PlatformType(plataforma_do_titulo(titulo_id))
             try:
                 titulo = GameTitle.with_np_communication_id(
-                    self._cliente().authenticator, titulo_id, plataforma, np_communication_id=""
+                    self._cliente().authenticator, id_na_psn(titulo_id), plataforma, np_communication_id=""
                 )
                 dados = titulo.get_details(country="BR", language="pt-BR")
             except (CotaPSNEsgotada, PSNIndisponivel, JogadorNaoEncontrado, JogoNaoEncontrado):
@@ -381,9 +381,47 @@ class ProvedorPSNAWP:
             nome = next((d.get("name") for d in dados if isinstance(d, dict) and d.get("name")), None)
             return {"nome": nome, "generos": generos_dos_detalhes(dados), **escolher_imagens(dados)}
 
-        return await run_in_threadpool(cache.obter, f"detalhes:{titulo_id}", CACHE_CATALOGO, buscar)
+        return await run_in_threadpool(cache.obter, f"detalhes2:{titulo_id}", CACHE_CATALOGO, buscar)
 
-    async def trofeus_do_titulo(self, titulo_id: str, plataforma: str) -> dict[str, Any]:
+    def _biblioteca_de_referencia(self) -> list[dict[str, Any]]:
+        """Nome, ID de troféus e plataformas dos jogos da conta de referência (guardado por 7 dias)."""
+        from psnawp_api.models.listing import PaginationArguments
+        from psnawp_api.models.trophies.trophy_titles import TrophyTitleIterator
+
+        def buscar() -> list[dict[str, Any]]:
+            titulos = TrophyTitleIterator.from_endpoint(
+                authenticator=self._cliente().authenticator,
+                pagination_args=PaginationArguments(total_limit=8000, offset=0, page_size=800),
+                account_id=CONTAS_PARA_TITULOS[0],
+                title_ids=None,
+            )
+            return [
+                {"id": t.np_communication_id, "nome": normalizar_nome(t.title_name or ""), "em": [p.value for p in t.title_platform]}
+                for t in titulos
+            ]
+
+        return cache.obter("referencia:jogos", CACHE_CATALOGO, buscar)
+
+    def _trofeus_pelo_nome(self, nome: str | None, plataforma: str) -> dict[str, Any] | None:
+        """Outra região tem outro ID de loja, mas o mesmo nome: procura o nome exato na conta de referência."""
+        from psnawp_api.models.game_title import GameTitle
+        from psnawp_api.models.trophies import PlatformType
+
+        alvo = normalizar_nome(nome or "")
+        if len(alvo) < 3:
+            return None
+        iguais = [j for j in self._biblioteca_de_referencia() if j["nome"] == alvo and {"PS4", "PS5"} & set(j["em"])]
+        iguais.sort(key=lambda j: plataforma not in j["em"])
+        if not iguais:
+            return None
+        em = plataforma if plataforma in iguais[0]["em"] else next(p for p in iguais[0]["em"] if p in ("PS4", "PS5"))
+        titulo = GameTitle.with_np_communication_id(
+            self._cliente().authenticator, "", PlatformType(em), np_communication_id=iguais[0]["id"]
+        )
+        lista = list(titulo.trophies(trophy_group_id="all"))
+        return {"jogo_id": iguais[0]["id"], "trofeus": [_trofeu(t) for t in lista], "por_nome": True}
+
+    async def trofeus_do_titulo(self, titulo_id: str, plataforma: str, nome: str | None = None) -> dict[str, Any]:
         """Lista de troféus de qualquer jogo (mesmo fora da biblioteca do jogador)."""
         from psnawp_api.models.trophies import PlatformType
 
@@ -393,7 +431,7 @@ class ProvedorPSNAWP:
             # tenta a conta padrão da PSNAWP (muitos jogos) e depois a conta do servidor.
             for conta in CONTAS_PARA_TITULOS:
                 try:
-                    titulo = self._cliente().game_title(titulo_id, PlatformType(plataforma), account_id=conta)
+                    titulo = self._cliente().game_title(id_na_psn(titulo_id), PlatformType(plataforma), account_id=conta)
                     lista = list(titulo.trophies(trophy_group_id="all"))
                 except (CotaPSNEsgotada, PSNIndisponivel):
                     raise
@@ -402,10 +440,19 @@ class ProvedorPSNAWP:
                         continue
                     raise self._falha("troféus do jogo", erro) from erro
                 return {"jogo_id": titulo.np_communication_id, "trofeus": [_trofeu(t) for t in lista]}
-            raise JogoNaoEncontrado(titulo_id)
+            try:
+                achado = self._trofeus_pelo_nome(nome, plataforma)
+            except (CotaPSNEsgotada, PSNIndisponivel):
+                raise
+            except Exception as erro:
+                raise self._falha("troféus pelo nome", erro) from erro
+            if achado is None:
+                _log.warning("PSN: sem lista de troféus para %s (%s)", titulo_id, plataforma)
+                raise JogoNaoEncontrado(titulo_id)
+            return achado
 
         # "Não encontrado" fica guardado por 1 dia (não por 7), para não perguntar de novo à PSN toda hora.
-        negativo = f"titulo-sem:{titulo_id}:{plataforma}"
+        negativo = f"titulo-sem2:{titulo_id}:{plataforma}"
         if await run_in_threadpool(cache.ler, negativo):
             raise JogoNaoEncontrado(titulo_id)
         try:
@@ -431,7 +478,7 @@ def _com_estatisticas(jogos: list[Jogo], estatisticas: list[dict[str, Any]]) -> 
         if estat is None and len(candidatos) == 1:
             estat = candidatos[0]
         if estat:
-            jogo.titulo_id = estat.get("titulo_id")
+            jogo.titulo_id = (estat.get("titulo_id") or "").split("_")[0] or None  # curto, como na busca
             jogo.capa = estat.get("imagem")
             jogo.horas = estat.get("horas")
     return jogos
@@ -524,7 +571,7 @@ class ProvedorDemo:
         generos = {"PPSA99999": ["ACTION", "ROLE_PLAYING_GAMES"], "CUSA99997": ["ADVENTURE"]}
         return {"nome": nomes.get(titulo_id), "generos": generos.get(titulo_id, []), "capa": None, "fundo": None, "logo": None}
 
-    async def trofeus_do_titulo(self, titulo_id: str, plataforma: str) -> dict[str, Any]:
+    async def trofeus_do_titulo(self, titulo_id: str, plataforma: str, nome: str | None = None) -> dict[str, Any]:
         if titulo_id not in ("PPSA99999", "PPSA99990", "CUSA99997", "PPSA99996"):
             raise JogoNaoEncontrado(titulo_id)
         ids = {"PPSA99999": self.JOGO_ID, "CUSA99997": "NPWR99997_00", "PPSA99990": "NPWR99990_00", "PPSA99996": "NPWR99996_00"}

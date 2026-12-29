@@ -220,6 +220,11 @@ def titulo_do_produto(id_produto: str | None) -> str | None:
     return achado.group(1) if achado else None
 
 
+def id_na_psn(titulo_id: str) -> str:
+    """O Rota usa o ID curto (PPSA04610); as consultas da PSN só aceitam o completo (PPSA04610_00)."""
+    return titulo_id if "_" in titulo_id else f"{titulo_id}_00"
+
+
 def plataforma_do_titulo(titulo_id: str | None, plataformas: list[str] | None = None) -> str:
     if titulo_id and titulo_id.startswith("PPSA"):
         return "PS5"
