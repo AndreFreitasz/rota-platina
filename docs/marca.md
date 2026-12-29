@@ -15,23 +15,27 @@ Cada nível de troféu é uma pedra num estágio de lapidação. A marca é a ro
 
 A platina é azulada de propósito, para nunca ser confundida com a prata.
 
-## Cores
+## Linguagem: álbum de figurinhas
+
+Cada troféu é uma figurinha. O que falta é um espaço tracejado; o conquistado aparece colado (piscina). Uma rota desenhada à mão costura as etapas. O jogo é o pôster em cima; o guia é a página de papel embaixo, feita para ler.
+
+## Cores (`apps/web/app/album.css`)
 
 | Token | Valor | Uso |
 |---|---|---|
-| `--fundo` | `#07080B` | Fundo do app |
-| `--superficie` | `#111319` | Cards |
-| `--elevado` | `#191C24` | Cards sobre cards, campos |
-| `--linha` | `#262A34` | Bordas de 1 px |
-| `--texto` | `#F4F6FA` | Texto principal |
-| `--texto-2` | `#8C93A3` | Texto de apoio |
-| `--perdivel` | `#FF9F0A` | Avisos de troféu perdível (só para isso) |
+| `--noite` | `#16123F` | Fundo do app e texto sobre papel |
+| `--papel` | `#F3F1FF` | Página do guia, figurinhas, barra de navegação |
+| `--goiaba` | `#FF4D74` | A rota, a fita e os passos |
+| `--manga` | `#FFC22E` | Ação principal, foco e dicas |
+| `--piscina` | `#3DE0D0` | Conquistado |
+
+Texto sobre goiaba, manga e piscina é sempre `--noite`. Os níveis (bronze a platina) mantêm forma e cor das pedras.
 
 ## Tipografia
 
-- Títulos: Inter Tight, 600–700, espaçamento −0,02 em.
-- Texto: Inter, 400–600.
-- Números grandes (porcentagem, horas): Inter Tight com algarismos tabulares.
+- Títulos: Anybody, 850–900, larga (118–140%).
+- Texto: Hanken Grotesk, 16–17 px no guia, linhas de até 68 caracteres.
+- O nome do jogo no topo do guia usa a fonte do tema dele.
 
 ## Tom de voz
 

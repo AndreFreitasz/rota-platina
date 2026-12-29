@@ -13,8 +13,8 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.db import JogoMeta, RoteiroSalvo, agora
-from app.schemas import ContagemTrofeus, HorasJogo, Jogo, MetaJogo, Moldura, QuaseLa, Resumo, Roteiro
+from app.db import JogoMeta, GuiaTrofeuSalvo, RoteiroSalvo, agora
+from app.schemas import ContagemTrofeus, GuiaTrofeu, HorasJogo, Jogo, MetaJogo, Moldura, QuaseLa, Resumo, Roteiro
 from app.services.psn import ProvedorPSN, PSNIndisponivel
 from app.services.tema import baixar_imagem, cores_da_imagem, reduzir_imagem_url, tema_dos_generos
 
@@ -184,15 +184,17 @@ def aplicar_meta(db: Session, jogos: list[Jogo]) -> list[Jogo]:
 
 
 # Sobe quando o jeito de gerar o roteiro muda: os guardados com versão antiga são gerados de novo.
+# 4: nomes oficiais em pt-BR, "o que saber antes", categorias e etapas mais completas.
 # 3: troféus com "como conquistar", etapas com horas e onde, dicas, fontes e vídeos da pesquisa na web.
-VERSAO_ROTEIRO = 3
+VERSAO_ROTEIRO = 4
+VERSAO_GUIA_TROFEU = 1
 
 
-def _limpo(texto: str | None, limite: int) -> str | None:
+def _limpo(texto: str | None, limite: int, paragrafos: bool = False) -> str | None:
     """Texto do roteiro sem citações nem endereços (links só passam pelo filtro de fontes), com tamanho máximo."""
     from app.services.links import limpar_texto
 
-    return limpar_texto(texto, limite)
+    return limpar_texto(texto, limite, paragrafos=paragrafos)
 
 
 def sanear_roteiro(roteiro: Roteiro) -> Roteiro:
@@ -200,10 +202,14 @@ def sanear_roteiro(roteiro: Roteiro) -> Roteiro:
     r = roteiro.resumo
     r.tempo_estimado = _limpo(r.tempo_estimado, 40)
     r.dicas = [d for d in (_limpo(d, 160) for d in r.dicas[:5]) if d]
+    roteiro.saber = [s for s in roteiro.saber[:6] if s.texto.strip()]
+    for s in roteiro.saber:
+        s.titulo = _limpo(s.titulo, 80) or "Bom saber"
+        s.texto = _limpo(s.texto, 1400, paragrafos=True) or ""
     roteiro.etapas = roteiro.etapas[:8]
     for etapa in roteiro.etapas:
         etapa.titulo = _limpo(etapa.titulo, 80) or "Etapa"
-        etapa.descricao = _limpo(etapa.descricao, 600) or ""
+        etapa.descricao = _limpo(etapa.descricao, 1400, paragrafos=True) or ""
         etapa.horas = _limpo(etapa.horas, 40)
         etapa.onde = _limpo(etapa.onde, 80)
         for t in etapa.trofeus:
@@ -234,6 +240,57 @@ def completar_roteiro(roteiro: Roteiro, trofeus: list) -> None:
         )
     for i, etapa in enumerate(roteiro.etapas, start=1):
         etapa.numero = i
+
+
+def sanear_guia_trofeu(g: GuiaTrofeu, ids: set[int]) -> GuiaTrofeu:
+    """Mesma regra do roteiro: a página é compartilhada, então nada de link no texto e tudo com tamanho máximo."""
+    from app.services.links import limpar_passo
+
+    g.resumo = _limpo(g.resumo, 400) or ""
+    g.quando, g.tempo = _limpo(g.quando, 160), _limpo(g.tempo, 60)
+    g.texto = _limpo(g.texto, 5000, paragrafos=True) or ""
+    g.passos = [p for p in (limpar_passo(p, 500) for p in g.passos[:12]) if p]
+    g.listas = g.listas[:4]
+    for lista in g.listas:
+        lista.titulo = _limpo(lista.titulo, 100) or "Lista"
+        lista.contagem = _limpo(lista.contagem, 40)
+        lista.itens = lista.itens[:40]
+        for item in lista.itens:
+            item.nome = _limpo(item.nome, 120) or ""
+            item.onde, item.nota = _limpo(item.onde, 240), _limpo(item.nota, 240)
+        lista.itens = [i for i in lista.itens if i.nome]
+    g.listas = [lista for lista in g.listas if lista.itens]
+    g.dicas = [d for d in (_limpo(d, 300) for d in g.dicas[:5]) if d]
+    g.avisos = [a for a in (_limpo(a, 300) for a in g.avisos[:4]) if a]
+    g.relacionados = [i for i in dict.fromkeys(g.relacionados) if i in ids and i != g.id][:5]
+    return g
+
+
+def guias_de_trofeus(db: Session, jogo_id: str) -> dict[int, GuiaTrofeu]:
+    """Páginas já escritas e ainda válidas (30 dias; 1 dia se saiu sem pesquisa)."""
+    guias: dict[int, GuiaTrofeu] = {}
+    for linha in db.scalars(select(GuiaTrofeuSalvo).where(GuiaTrofeuSalvo.jogo_id == jogo_id)):
+        try:
+            dados = json.loads(linha.dados)
+            if dados.get("versao") != VERSAO_GUIA_TROFEU:
+                continue
+            guia = GuiaTrofeu.model_validate(dados["guia"])
+            validade = VALIDADE_ROTEIRO if guia.pesquisado else VALIDADE_ROTEIRO_SEM_PESQUISA
+            if agora() - datetime.fromisoformat(dados["gerado_em"]) <= validade:
+                guias[linha.trofeu_id] = guia
+        except Exception:
+            continue
+    return guias
+
+
+def salvar_guias_de_trofeus(db: Session, jogo_id: str, guias: list[GuiaTrofeu]) -> None:
+    for guia in guias:
+        dados = {"versao": VERSAO_GUIA_TROFEU, "gerado_em": agora().isoformat(), "guia": guia.model_dump(mode="json")}
+        db.merge(GuiaTrofeuSalvo(jogo_id=jogo_id, trofeu_id=guia.id, dados=json.dumps(dados, ensure_ascii=False), criado_em=agora()))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
 
 
 # Um roteiro pesquisado vale 30 dias; sem pesquisa (a OpenAI recusou a busca), 1 dia.

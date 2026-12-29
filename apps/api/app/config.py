@@ -53,12 +53,15 @@ class Settings(BaseSettings):
     # injeção de prompt vinda de páginas aleatórias). Vazio = qualquer site.
     ia_dominios: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: [
+            "mypst.com.br", "meups.com.br", "psxbrasil.com.br", "techtudo.com.br", "criticalhits.com.br", "eurogamer.pt",
             "psnprofiles.com", "powerpyx.com", "playstationtrophies.org", "truetrophies.com", "exophase.com",
             "fextralife.com", "fandom.com", "gamefaqs.gamespot.com", "ign.com", "reddit.com", "youtube.com", "youtu.be",
         ]
     )
     # Roteiros novos (com pesquisa) por conta e por dia: o roteiro salvo de outro jogador não conta.
     limite_roteiros_novos_por_dia: int = 5
+    # Páginas de troféu novas: cada pedido pesquisa e escreve até TROFEUS_POR_PEDIDO páginas de uma vez.
+    limite_guias_por_dia: int = 30
 
     limite_padrao: str = "60/minute"
     limite_entrar: str = "5/minute;30/hour"

@@ -103,6 +103,15 @@ class Video(BaseModel):
     youtube_id: str
 
 
+# Tipos de troféu, para filtrar o guia (como as etiquetas dos guias de comunidade).
+Categoria = Literal["historia", "secundaria", "colecionavel", "grind", "habilidade", "online", "diversos"]
+
+
+class SecaoGuia(BaseModel):
+    titulo: str = Field(description="Título curto da seção, em português.")
+    texto: str = Field(description="Texto da seção em 1 a 3 parágrafos separados por linha em branco.")
+
+
 class ResumoRoteiro(BaseModel):
     dificuldade: int | None = Field(default=None, ge=1, le=10, description="Dificuldade da platina de 1 a 10.")
     tempo_estimado: str | None = Field(default=None, description="Tempo total até a platina, ex.: '40–50 h'.")
@@ -120,12 +129,14 @@ class TrofeuNaEtapa(BaseModel):
         description="O que fazer para conquistar: onde ir, o que fazer, requisitos e cuidados, em 1 a 4 frases suas."
     )
     perdivel: bool = Field(default=False, description="True se dá para perder o troféu e ter de jogar de novo.")
+    categoria: Categoria = Field(default="diversos", description="Tipo principal do troféu.")
+    com_bug: bool = Field(default=False, description="True só se a comunidade relata bug que trava este troféu.")
 
 
 class Etapa(BaseModel):
     numero: int
     titulo: str
-    descricao: str = Field(description="O que fazer nesta etapa, em 2 a 4 frases.")
+    descricao: str = Field(description="Objetivo da etapa, ordem sugerida e o que deixar para depois, em 1 a 3 parágrafos separados por linha em branco.")
     horas: str | None = Field(default=None, description="Tempo estimado da etapa, ex.: '8–10 h'.")
     onde: str | None = Field(default=None, description="Onde no jogo: capítulos, regiões ou modo.")
     trofeus: list[TrofeuNaEtapa] = Field(default_factory=list, description="Troféus desta etapa, em ordem.")
@@ -136,6 +147,10 @@ class RoteiroIA(BaseModel):
 
     tipo: Literal["completo", "geral"] = Field(description="Use 'geral'.")
     resumo: ResumoRoteiro
+    saber: list[SecaoGuia] = Field(
+        default_factory=list,
+        description="3 a 6 seções do que saber antes de começar: perdíveis, quanto tempo leva cada parte, colecionáveis, o que carrega entre jogadas, dificuldade, bugs.",
+    )
     etapas: list[Etapa]
     fontes: list[Fonte] = Field(default_factory=list, description="Até 5 páginas da pesquisa usadas no roteiro.")
     videos: list[VideoIA] = Field(default_factory=list, description="Até 3 vídeos do YouTube da pesquisa (guia ou platina).")
@@ -146,10 +161,57 @@ class Roteiro(BaseModel):
         description="'completo' para guias curados; 'geral' quando a IA monta a partir da lista de troféus."
     )
     resumo: ResumoRoteiro
+    saber: list[SecaoGuia] = Field(default_factory=list)
     etapas: list[Etapa]
     fontes: list[Fonte] = Field(default_factory=list)
     videos: list[Video] = Field(default_factory=list)
     pesquisado: bool = False  # montado com pesquisa na web (sem ela, vale só 1 dia)
+
+
+class ItemGuia(BaseModel):
+    nome: str = Field(description="Nome do item, missão, desafio, inimigo ou local.")
+    onde: str | None = Field(default=None, description="Onde fica, com ponto de referência.")
+    nota: str | None = Field(default=None, description="O que fazer ou cuidado, numa frase.")
+
+
+class ListaGuia(BaseModel):
+    titulo: str = Field(description="Ex.: 'Flamingos do porto' ou 'Missões da linha, em ordem'.")
+    contagem: str | None = Field(default=None, description="Quantos precisa do total, ex.: '30 de 40'.")
+    itens: list[ItemGuia] = Field(default_factory=list, description="Até 40 itens, em ordem de rota.")
+
+
+class GuiaTrofeuBase(BaseModel):
+    id: int = Field(description="ID do troféu, da lista enviada.")
+    resumo: str = Field(description="O que o troféu pede de verdade, em 1 ou 2 frases.")
+    quando: str | None = Field(default=None, description="Em que momento do jogo dá para fazer.")
+    tempo: str | None = Field(default=None, description="Tempo só deste troféu, ex.: '40 min'.")
+    dificuldade: int | None = Field(default=None, ge=1, le=10)
+    texto: str = Field(description="Explicação completa: como funciona, melhor estratégia, erros comuns. 1 a 5 parágrafos separados por linha em branco.")
+    passos: list[str] = Field(default_factory=list, description="Passo a passo concreto, até 12 passos.")
+    listas: list[ListaGuia] = Field(default_factory=list, description="Colecionáveis, missões, desafios ou requisitos, até 4 listas.")
+    dicas: list[str] = Field(default_factory=list, description="Até 5 dicas que poupam tempo.")
+    avisos: list[str] = Field(default_factory=list, description="Perdível, ponto sem volta ou bug conhecido. Vazio se não houver.")
+    relacionados: list[int] = Field(default_factory=list, description="IDs de troféus para fazer junto.")
+
+
+class GuiaTrofeuIA(GuiaTrofeuBase):
+    videos: list[VideoIA] = Field(default_factory=list, description="Até 3 vídeos do YouTube da pesquisa, primeiro os em português do Brasil.")
+
+
+class GuiasTrofeusIA(BaseModel):
+    guias: list[GuiaTrofeuIA]
+    fontes: list[Fonte] = Field(default_factory=list, description="Até 5 páginas da pesquisa, primeiro as em português.")
+
+
+class GuiaTrofeu(GuiaTrofeuBase):
+    videos: list[Video] = Field(default_factory=list)
+    fontes: list[Fonte] = Field(default_factory=list)
+    pesquisado: bool = False
+
+
+class PedidoGuiaTrofeu(BaseModel):
+    jogo_id: JogoId
+    trofeu_id: int = Field(ge=0, le=2000)
 
 
 class TurnoConversa(BaseModel):

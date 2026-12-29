@@ -128,7 +128,7 @@ function GuiaDoJogo({
   trofeus?: Trofeu[];
   foraDaBiblioteca?: boolean;
 }) {
-  const [aba, setAba] = useState<Aba>("agora");
+  const [aba, setAba] = useState<Aba>(() => (typeof location !== "undefined" && location.hash.startsWith("#trofeu-") ? "roteiro" : "agora"));
   const [meta, setMeta] = useState<MetaJogo | null>(metaInicial ?? metaDoJogo(jogo));
   const [capitulo, setCapitulo] = useState<string | undefined>();
   // Cada pedido do próximo passo. "novo" só em "Marcar como feito" (pede outro passo à IA mesmo sem troféu
@@ -433,7 +433,7 @@ function GuiaDoJogo({
               />
             </div>
           ) : roteiro ? (
-            <Roteiro resumo={roteiro.resumo} etapas={roteiro.etapas} fontes={roteiro.fontes} videos={roteiro.videos} />
+            <Roteiro jogoId={jogo.id} saber={roteiro.saber} resumo={roteiro.resumo} etapas={roteiro.etapas} fontes={roteiro.fontes} videos={roteiro.videos} />
           ) : erroRoteiro ? (
             falhaRoteiro
           ) : roteiroPedido ? (

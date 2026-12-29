@@ -209,7 +209,7 @@ async def test_falha_da_psn_fica_registrada_sem_o_npsso(monkeypatch, caplog):
     from app.services.psn import ProvedorPSNAWP, PSNIndisponivel
 
     class PSNFalsa:
-        def __init__(self, npsso):
+        def __init__(self, npsso, headers=None):
             self.npsso = npsso
 
         def user(self, online_id):
@@ -448,7 +448,7 @@ def test_roteiro_compartilhado_sai_sem_links_no_texto_e_com_tamanho_maximo():
     )
     completar_roteiro(r, trofeus)
     assert "tinyurl" not in r.resumo.dicas[0] and len(r.resumo.dicas) == 5
-    assert len(r.etapas[0].descricao) <= 600
+    assert len(r.etapas[0].descricao) <= 1400
     como = r.etapas[0].trofeus[0].como
     assert "golpe" not in como and len(como) <= 300
 

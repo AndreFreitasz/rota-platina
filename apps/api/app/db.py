@@ -110,6 +110,17 @@ class RoteiroSalvo(Base):
     criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
 
 
+class GuiaTrofeuSalvo(Base):
+    """Página do guia de cada troféu: gerada uma vez por jogo e servida a todas as contas."""
+
+    __tablename__ = "guias_trofeus"
+
+    jogo_id: Mapped[str] = mapped_column(String(20), primary_key=True)
+    trofeu_id: Mapped[int] = mapped_column(primary_key=True)
+    dados: Mapped[str] = mapped_column(Text)
+    criado_em: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=agora)
+
+
 class ContadorPSN(Base):
     """Contadores de chamadas à PSN por janela de tempo, somados de forma atômica entre instâncias."""
 

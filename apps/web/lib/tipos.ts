@@ -119,6 +119,32 @@ export interface Trofeu {
   conquistado_em?: string | null;
   // Do roteiro da IA: como conquistar, em passos curtos e escritos do zero.
   como?: string | null;
+  categoria?: Categoria;
+  com_bug?: boolean;
+}
+
+export type Categoria = "historia" | "secundaria" | "colecionavel" | "grind" | "habilidade" | "online" | "diversos";
+
+export interface SecaoGuia {
+  titulo: string;
+  texto: string;
+}
+
+// Página do guia de um troféu, escrita uma vez por jogo e igual para todos.
+export interface GuiaTrofeu {
+  id: number;
+  resumo: string;
+  quando?: string | null;
+  tempo?: string | null;
+  dificuldade?: number | null;
+  texto: string;
+  passos: string[];
+  listas: { titulo: string; contagem?: string | null; itens: { nome: string; onde?: string | null; nota?: string | null }[] }[];
+  dicas: string[];
+  avisos: string[];
+  relacionados: number[];
+  videos: Video[];
+  fontes: Fonte[];
 }
 
 // Links que a IA achou na busca da web (a API só deixa passar o que veio da busca de verdade).
@@ -182,6 +208,7 @@ export interface ResumoRoteiro {
 
 export interface RoteiroCompleto {
   resumo: ResumoRoteiro;
+  saber?: SecaoGuia[];
   etapas: EtapaRoteiro[];
   fontes: Fonte[];
   videos: Video[];

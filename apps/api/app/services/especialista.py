@@ -15,6 +15,8 @@ from pydantic import BaseModel
 
 from app.schemas import (
     Etapa,
+    GuiasTrofeusIA,
+    GuiaTrofeu,
     Jogo,
     ProximoPasso,
     RespostaEspecialista,
@@ -46,6 +48,12 @@ Regras:
   não serve.
 
 Quando puder pesquisar na web:
+- Pesquise PRIMEIRO em português do Brasil (nome do jogo + "guia de troféus", "platina", "como conquistar" e o
+  nome do troféu em português; sites como MyPSt e meuPS e canais brasileiros no YouTube). Só pesquise em
+  inglês o que não achar em português. Em "fontes" e "videos", os em português vêm antes.
+- Chame cada troféu, missão, item e local pelo nome oficial em português do Brasil, quando existir. Os nomes
+  dos troféus em <dados> já são os oficiais: use exatamente esses. "nome_em_ingles" serve só para pesquisar.
+  Nunca invente nem traduza um nome ao pé da letra: sem nome oficial em português, use o original.
 - Pesquise antes de responder: guias de troféus (PSNProfiles, PowerPyx, PlayStationTrophies.org,
   TrueTrophies), wikis do jogo, Reddit e vídeos do YouTube. Prefira a versão do jogo da plataforma
   informada.
@@ -72,6 +80,12 @@ FERRAMENTA_RESPOSTA = {
     "name": "responder_pergunta",
     "description": "Responde em detalhe a uma dúvida do jogador sobre o jogo.",
     "input_schema": RespostaIA.model_json_schema(),
+}
+
+FERRAMENTA_GUIAS = {
+    "name": "responder_guias_de_trofeus",
+    "description": "Entrega a página completa do guia de cada troféu pedido.",
+    "input_schema": GuiasTrofeusIA.model_json_schema(),
 }
 
 # Pesquisa na web (OpenAI): resultados do Brasil quando houver, com contexto médio.
@@ -329,13 +343,15 @@ class Especialista:
         passo.pontos_de_atencao = [p for p in (links.limpar_texto(p, 300) for p in passo.pontos_de_atencao[:4]) if p]
         return passo
 
-    async def roteiro(self, jogo: Jogo, trofeus: list[Trofeu], prazo: float | None = None) -> Roteiro:
+    async def roteiro(
+        self, jogo: Jogo, trofeus: list[Trofeu], prazo: float | None = None, ingles: dict[int, str] | None = None
+    ) -> Roteiro:
         if self._cliente is None:
             return _roteiro_demo(trofeus)
         # O roteiro é guardado por jogo e servido a todas as contas: vai sem o progresso de ninguém.
         neutro = jogo.model_copy(update={"progresso": 0})
         limpos = [t.model_copy(update={"conquistado": False, "conquistado_em": None, "progresso": None}) for t in trofeus]
-        texto = _dados(neutro, limpos)
+        texto = _dados(neutro, limpos, {"nomes_em_ingles": _so_diferentes(ingles, limpos)})
         texto += (
             "\nPesquise o guia de troféus deste jogo e monte o roteiro da platina em 3 a 7 etapas, na ordem"
             " que um caçador experiente faria (história, secundárias, colecionáveis, limpeza, online)."
@@ -343,6 +359,8 @@ class Especialista:
             "\nCada troféu da lista entra em exatamente uma etapa, com 'como': o que fazer para conquistar"
             " (onde ir, missão ou NPC, requisito, quantidade, cuidado), em 1 a 4 frases suas. Marque 'perdivel'"
             " quando der para perder o troféu."
+            "\nEm cada troféu, marque a 'categoria' certa e 'com_bug' só se houver relato real."
+            "\nEm 'saber', 3 a 6 seções do que o jogador precisa saber antes de começar."
             "\nNo resumo: dificuldade de 1 a 10 e tempo total como a comunidade estima, jogadas, perdíveis,"
             " online e 3 a 6 dicas concretas."
             "\nEm 'fontes', até 5 páginas da pesquisa; em 'videos', até 3 vídeos do YouTube de guia de troféus"
@@ -351,8 +369,55 @@ class Especialista:
         bruto, vistas = await self._chamar(RoteiroIA, FERRAMENTA_ROTEIRO, texto, 24000, pesquisar=True, max_buscas=8, prazo=prazo)
         fontes, videos = links.filtrar(bruto.fontes, bruto.videos, vistas, self.dominios)
         return Roteiro(
-            tipo=bruto.tipo, resumo=bruto.resumo, etapas=bruto.etapas, fontes=fontes, videos=videos, pesquisado=bool(vistas)
+            tipo=bruto.tipo, resumo=bruto.resumo, saber=bruto.saber, etapas=bruto.etapas, fontes=fontes, videos=videos, pesquisado=bool(vistas)
         )
+
+    async def guias_de_trofeus(
+        self,
+        jogo: Jogo,
+        trofeus: list[Trofeu],
+        alvos: list[Trofeu],
+        roteiro: Roteiro | None = None,
+        prazo: float | None = None,
+        ingles: dict[int, str] | None = None,
+    ) -> list[GuiaTrofeu]:
+        """Páginas completas de alguns troféus. São compartilhadas: vão sem o progresso de ninguém."""
+        if self._cliente is None:
+            return [_guia_demo(t) for t in alvos]
+        ids = {t.id for t in alvos}
+        como = {t.id: t.como for e in (roteiro.etapas if roteiro else []) for t in e.trofeus if t.id in ids}
+        conteudo = {
+            "trofeus_para_detalhar": [
+                {"id": t.id, "nome": t.nome, "nome_em_ingles": (ingles or {}).get(t.id), "nivel": t.nivel,
+                 "descricao": t.descricao, "resumo_do_roteiro": como.get(t.id)}
+                for t in alvos
+            ],
+            "outros_trofeus": [{"id": t.id, "nome": t.nome} for t in trofeus if t.id not in ids],
+        }
+        texto = _dados(jogo.model_copy(update={"progresso": 0}), [], conteudo)
+        texto += (
+            "\nEscreva a página do guia de cada troféu de 'trofeus_para_detalhar', no nível dos melhores guias de"
+            " platina: quem ler não deve precisar de outro site."
+            "\nEm 'texto', explique o que conta e o que não conta, quando fica disponível, a melhor estratégia e os"
+            " erros comuns. Em 'passos', o caminho exato."
+            "\nSe o troféu pede colecionáveis, uma linha de missões, desafios ou uma quantidade de coisas, liste em"
+            " 'listas' item por item, com onde fica cada um (até 40), e a contagem necessária. Se forem mais de 40,"
+            " liste por região, com quantos há em cada."
+            "\nTroféu simples (terminar um capítulo, por exemplo) pede página curta: não encha."
+            "\nProcure um vídeo para cada troféu que dependa de local ou execução. A página vale para qualquer"
+            " jogador: não cite progresso de ninguém."
+        )
+        bruto, vistas = await self._chamar(
+            GuiasTrofeusIA, FERRAMENTA_GUIAS, texto, 24000, pesquisar=True, max_buscas=8, prazo=prazo
+        )
+        fontes, _ = links.filtrar(bruto.fontes, [], vistas, self.dominios)
+        guias: dict[int, GuiaTrofeu] = {}
+        for g in bruto.guias:
+            if g.id not in ids or g.id in guias:
+                continue
+            _, videos = links.filtrar([], g.videos, vistas, self.dominios)
+            guias[g.id] = GuiaTrofeu(**g.model_dump(exclude={"videos"}), videos=videos, fontes=fontes, pesquisado=bool(vistas))
+        return list(guias.values())
 
     async def perguntar(
         self,
@@ -399,6 +464,20 @@ class Especialista:
             fontes=fontes,
             videos=videos,
         )
+
+
+def _so_diferentes(ingles: dict[int, str] | None, trofeus: list[Trofeu]) -> dict[str, str]:
+    """Nome em inglês só dos troféus que têm nome próprio em português (os outros já estão em inglês)."""
+    return {str(t.id): ingles[t.id] for t in trofeus if ingles and ingles.get(t.id) and ingles[t.id] != t.nome}
+
+
+def _guia_demo(t: Trofeu) -> GuiaTrofeu:
+    return GuiaTrofeu(
+        id=t.id,
+        resumo=t.descricao or "Siga a história.",
+        texto="Página de exemplo.\n\nCom a IA ligada, aqui entram a estratégia e as listas.",
+        passos=["Abra o mapa.", "Vá até o ponto marcado."],
+    )
 
 
 def _passo_demo(capitulo: str | None) -> ProximoPasso:

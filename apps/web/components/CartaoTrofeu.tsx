@@ -32,7 +32,7 @@ function data(iso: string): string | null {
 
 // Um troféu do roteiro: ícone da PSN com o emblema do nível no canto, o que a PSN diz e,
 // em destaque, o que fazer para conquistar (texto da IA, escrito do zero).
-export function CartaoTrofeu({ trofeu: t }: { trofeu: Trofeu }) {
+export function CartaoTrofeu({ trofeu: t, aoAbrir }: { trofeu: Trofeu; aoAbrir?: () => void }) {
   const perdivel = Boolean(t.perdivel) && !t.conquistado;
   const prog = !t.conquistado && t.progresso ? t.progresso : null;
   const fr = prog ? fracao(prog) : null;
@@ -76,6 +76,7 @@ export function CartaoTrofeu({ trofeu: t }: { trofeu: Trofeu }) {
             Perdível
           </span>
         )}
+        {t.com_bug && !t.conquistado && <span className="selo selo--perdivel">Pode travar</span>}
         {prog && (
           <span className="selo selo--progresso">
             {fr !== null && (
@@ -105,6 +106,11 @@ export function CartaoTrofeu({ trofeu: t }: { trofeu: Trofeu }) {
             <TextoDestaque texto={t.como} />
           </p>
         </div>
+      )}
+      {aoAbrir && (
+        <button type="button" className="botao trofeu-cartao__abrir" onClick={aoAbrir}>
+          Abrir guia completo <span className="sr-only">de {t.nome}</span>
+        </button>
       )}
     </div>
   );

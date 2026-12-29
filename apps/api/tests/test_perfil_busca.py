@@ -12,6 +12,7 @@ import pytest
 from app import main
 from app.schemas import ContagemTrofeus, Jogo
 from app.services import cache
+from app.services import metadados
 from app.services.metadados import faixa_do_nivel, montar_resumo
 from app.services.psn import ProvedorDemo
 
@@ -309,7 +310,7 @@ class _PSNAWPFalsa:
 
     requisicoes: list[str] = []
 
-    def __init__(self, npsso):
+    def __init__(self, npsso, headers=None):
         self.authenticator = SimpleNamespace(get=self._get, post=self._get)
 
     def _get(self, *args, **kwargs):
@@ -461,7 +462,7 @@ def _psn_falsa(monkeypatch, titulos_por_id, referencia):
         return SimpleNamespace(json=lambda: corpo)
 
     class Cliente:
-        def __init__(self, _):
+        def __init__(self, _, headers=None):
             self.authenticator = SimpleNamespace(get=get, post=get)
 
         def game_title(self, titulo_id, plataforma, account_id):
@@ -495,3 +496,36 @@ async def test_trofeus_de_outra_regiao_sao_achados_so_pelo_nome_exato(monkeypatc
     assert (await provedor.trofeus_do_titulo("PPSA04611", "PS5", "ELDEN RING"))["jogo_id"] == "NPWR00003_00"
     with pytest.raises(JogoNaoEncontrado):
         await provedor.trofeus_do_titulo("PPSA04612", "PS5", "ELDEN")
+
+
+def test_guia_de_trofeu_e_escrito_uma_vez_e_servido_a_todos(cliente, conta_com_psn):
+    conta = conta_com_psn[0]
+    r = cliente.post("/guia/trofeu", headers=conta, json={"jogo_id": "NPWR99999_00", "trofeu_id": 1})
+    assert r.status_code == 200, r.text
+    assert r.json()["id"] == 1 and r.json()["passos"]
+    assert 1 in cliente.get("/guia/trofeus/NPWR99999_00", headers=conta).json()
+    assert cliente.post("/guia/trofeu", headers=conta, json={"jogo_id": "NPWR99999_00", "trofeu_id": 1900}).status_code == 404
+
+
+def test_guia_de_trofeu_sai_limpo_e_sem_id_inventado():
+    from app.schemas import GuiaTrofeu, ItemGuia, ListaGuia
+
+    g = GuiaTrofeu(
+        id=1, resumo="r", texto="Veja https://golpe.example/x agora.\n\nOutro parágrafo.", passos=["1. Abra o mapa"],
+        listas=[ListaGuia(titulo="L", itens=[ItemGuia(nome="")]), ListaGuia(titulo="M", itens=[ItemGuia(nome="A")] * 90)],
+        relacionados=[1, 2, 2, 999],
+    )
+    s = metadados.sanear_guia_trofeu(g, {1, 2})
+    assert "golpe.example" not in s.texto and "\n\n" in s.texto
+    assert s.passos == ["Abra o mapa"] and [len(x.itens) for x in s.listas] == [40] and s.relacionados == [2]
+
+
+def test_psn_e_consultada_em_portugues_do_brasil(monkeypatch):
+    import psnawp_api
+
+    from app.services.psn import ProvedorPSNAWP
+
+    vistos = {}
+    monkeypatch.setattr(psnawp_api, "PSNAWP", lambda npsso, headers=None: vistos.update(headers or {}) or object())
+    ProvedorPSNAWP("npsso-de-teste-123")._cliente()
+    assert vistos["Accept-Language"].startswith("pt-BR") and vistos["Country"] == "BR"

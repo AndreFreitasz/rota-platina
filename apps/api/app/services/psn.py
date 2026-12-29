@@ -39,6 +39,10 @@ LIMITE_CATALOGO_15MIN = 100
 CONTAS_PARA_TITULOS = ("6515971742264256071", "me")
 CACHE_TITULO_SEM_TROFEUS = 86_400
 
+# A PSN devolve nomes e descrições no idioma pedido, quando o jogo tem tradução oficial; sem ela, no idioma
+# original do jogo (quase sempre inglês). É o texto da própria PlayStation: nada aqui é traduzido por nós.
+IDIOMA_PSN = {"Accept-Language": "pt-BR,pt;q=0.9,en-US;q=0.6,en;q=0.5", "Country": "BR"}
+
 # Conta do Rota que fez o pedido atual (a API define na dependência psn_da_conta).
 conta_atual: ContextVar[int | None] = ContextVar("conta_atual", default=None)
 
@@ -81,6 +85,8 @@ class ProvedorPSN(Protocol):
     async def detalhes(self, titulo_id: str) -> dict[str, Any]: ...
 
     async def trofeus_do_titulo(self, titulo_id: str, plataforma: str, nome: str | None = None) -> dict[str, Any]: ...
+
+    async def nomes_em_ingles(self, jogo_id: str, plataforma: str) -> dict[int, str]: ...
 
 
 def _contagem(conjunto) -> ContagemTrofeus:
@@ -177,7 +183,7 @@ class ProvedorPSNAWP:
                     try:
                         from psnawp_api import PSNAWP
 
-                        psn = PSNAWP(self._npsso)
+                        psn = PSNAWP(self._npsso, headers=IDIOMA_PSN)
                         if hasattr(psn, "authenticator"):
                             self._contar_cada_requisicao(psn.authenticator)
                         self._psn = psn
@@ -227,7 +233,7 @@ class ProvedorPSNAWP:
                 )
             return jogos
 
-        dados = await run_in_threadpool(cache.obter, f"jogos:{online_id.lower()}", self._cache_progresso, buscar)
+        dados = await run_in_threadpool(cache.obter, f"jogos2:{online_id.lower()}", self._cache_progresso, buscar)
         jogos = [Jogo.model_validate(j) for j in dados]
         return _com_estatisticas(jogos, await self.estatisticas(online_id))
 
@@ -246,7 +252,7 @@ class ProvedorPSNAWP:
                 raise self._falha("troféus", erro) from erro
             return [_trofeu(t) for t in lista]
 
-        chave = f"trofeus:{online_id.lower()}:{jogo_id}:{plataforma}"
+        chave = f"trofeus2:{online_id.lower()}:{jogo_id}:{plataforma}"
         dados = await run_in_threadpool(cache.obter, chave, self._cache_progresso, buscar)
         return [Trofeu.model_validate(t) for t in dados]
 
@@ -322,6 +328,25 @@ class ProvedorPSNAWP:
             return None
 
     # ---------- Catálogo (qualquer jogo) ----------
+
+    async def nomes_em_ingles(self, jogo_id: str, plataforma: str) -> dict[int, str]:
+        """Nome em inglês de cada troféu: só para a IA achar o troféu nos guias em inglês. Nunca vai para a tela."""
+
+        def buscar() -> dict[str, str]:
+            self._contar_catalogo("nomes em inglês")
+            resposta = self._cliente().authenticator.get(
+                url=f"https://m.np.playstation.com/api/trophy/v1/npCommunicationIds/{jogo_id}/trophyGroups/all/trophies",
+                headers={"Accept-Language": "en-US,en;q=0.9"},
+                params={"npServiceName": "trophy2" if plataforma in ("PS5", "PSPC") else "trophy", "limit": 500},
+            )
+            return {str(t["trophyId"]): t.get("trophyName") or "" for t in resposta.json().get("trophies") or []}
+
+        try:
+            dados = await run_in_threadpool(cache.obter, f"ingles:{jogo_id}:{plataforma}", CACHE_CATALOGO, buscar)
+        except Exception as erro:  # é só uma ajuda à pesquisa: sem ela, a IA segue com os nomes em português
+            _log.warning("PSN: sem nomes em inglês de %s: %s", jogo_id, type(erro).__name__)
+            return {}
+        return {int(i): n for i, n in dados.items() if n}
 
     async def buscar(self, termo: str) -> list[dict[str, Any]]:
         from psnawp_api.models.search import SearchDomain
@@ -400,7 +425,7 @@ class ProvedorPSNAWP:
                 for t in titulos
             ]
 
-        return cache.obter("referencia:jogos", CACHE_CATALOGO, buscar)
+        return cache.obter("referencia2:jogos", CACHE_CATALOGO, buscar)
 
     def _trofeus_pelo_nome(self, nome: str | None, plataforma: str) -> dict[str, Any] | None:
         """Outra região tem outro ID de loja, mas o mesmo nome: procura o nome exato na conta de referência."""
@@ -456,7 +481,7 @@ class ProvedorPSNAWP:
         if await run_in_threadpool(cache.ler, negativo):
             raise JogoNaoEncontrado(titulo_id)
         try:
-            return await run_in_threadpool(cache.obter, f"titulo2:{titulo_id}:{plataforma}", CACHE_CATALOGO, buscar)
+            return await run_in_threadpool(cache.obter, f"titulo3:{titulo_id}:{plataforma}", CACHE_CATALOGO, buscar)
         except JogoNaoEncontrado:
             await run_in_threadpool(cache.obter, negativo, CACHE_TITULO_SEM_TROFEUS, lambda: True)
             raise
@@ -551,6 +576,9 @@ class ProvedorDemo:
 
     async def nivel_psn(self, online_id: str) -> dict[str, Any] | None:
         return {"nivel": 312, "progresso": 46, "tier": 4, "trofeus": {"bronze": 610, "prata": 160, "ouro": 42, "platina": 1}}
+
+    async def nomes_em_ingles(self, jogo_id: str, plataforma: str) -> dict[int, str]:
+        return {}
 
     async def buscar(self, termo: str) -> list[dict[str, Any]]:
         catalogo = [

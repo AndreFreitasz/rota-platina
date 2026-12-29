@@ -7,9 +7,10 @@ import { useEffect, useState } from "react";
 import { Capa } from "@/components/Capa";
 import { Emblema } from "@/components/Emblema";
 import { Nivel } from "@/components/Nivel";
+import { semMarcas } from "@/components/TextoDestaque";
 import { buscarJogos, buscarResumo, ultimoPasso } from "@/lib/api";
 import { platinasNovas } from "@/lib/celebradas";
-import { curva, duracao, escalonamento } from "@/lib/movimento";
+import { curva, duracao } from "@/lib/movimento";
 import { primeiroNome, useSessao } from "@/lib/sessao";
 import { estiloDoTema, imagemPSN } from "@/lib/temas";
 import type { Jogo, Resumo } from "@/lib/tipos";
@@ -52,34 +53,15 @@ export default function Inicio() {
   const arte = imagemPSN(atual?.fundo ?? atual?.capa, 1200);
   // O Quase lá não repete o jogo que já está no Jogando agora.
   const quaseLa = resumo?.quase_la.filter((q) => q.jogo_id !== atual?.id) ?? [];
+  const faltam = atual ? trofeus(atual.total) - trofeus(atual.conquistados) : 0;
+  const tamanho = atual && atual.nome.length > 26 ? "longo" : atual && atual.nome.length > 14 ? "medio" : undefined;
+  const fita = faltam > 0 ? (faltam === 1 ? "falta 1 troféu" : `faltam ${faltam} troféus`) : "tudo conquistado";
   return (
-    <div className="pagina">
-      <header className="saudacao">
-        <p>{nome ? `${saudacao()}, ${nome}` : saudacao()}</p>
-        <h1>Jogando agora</h1>
-      </header>
+    <div className="pagina inicio">
+      <h1 className="sr-only">Início</h1>
       {erro && <p className="aviso" role="alert">{erro}</p>}
 
-      {novas.slice(0, 1).map((j) => (
-        <motion.div
-          key={j.id}
-          initial={reduzir ? false : { opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: duracao.transicao, ease: curva.saida }}
-        >
-          <Link href={`/platina/?id=${encodeURIComponent(j.id)}`} className="cartao platina-nova" style={estiloDoTema(j.tema, j.cor_base, j.cor_destaque)}>
-            <Capa src={j.capa ?? j.icone} cor={j.cor_base} className="capa capa--pequena" />
-            <span>
-              <small className="rotulo">Platina nova</small>
-              <strong>{j.nome}</strong>
-            </span>
-            <Emblema nivel="platina" tamanho={32} brilho />
-            <span className="sr-only">Abrir a celebração</span>
-          </Link>
-        </motion.div>
-      ))}
-
-      {!jogos && !erro && <div className="cartao cartao--carregando" aria-busy="true" aria-label="Carregando seus jogos" />}
+      {!jogos && !erro && <div className="palco palco--carregando" aria-busy="true" aria-label="Carregando seus jogos" />}
       {jogos && jogos.length === 0 && (
         <div className="cartao vazio">
           <h2>Nenhum jogo com troféus ainda</h2>
@@ -89,63 +71,53 @@ export default function Inicio() {
       )}
 
       {atual && (
-        <Link
-          href={`/jogo/?id=${encodeURIComponent(atual.id)}`}
-          className={arte ? "cartao jogo-atual jogo-atual--arte" : "cartao jogo-atual"}
-          style={estiloDoTema(atual.tema, atual.cor_base, atual.cor_destaque)}
-        >
-          {arte && (
-            <motion.img
-              className="jogo-atual__arte"
-              src={arte}
-              alt=""
-              aria-hidden="true"
-              referrerPolicy="no-referrer"
-              decoding="async"
-              initial={reduzir ? false : { opacity: 0, scale: 1.06 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: reduzir ? 0 : duracao.arte, ease: curva.saida }}
-            />
-          )}
-          <div className="jogo-atual__topo">
-            <Capa src={atual.capa ?? atual.icone} cor={atual.cor_base} carregar="eager" />
-            <div>
-              <h2>{atual.nome}</h2>
-              <span className={atual.guia_completo ? "selo selo--platina" : "selo"}>{atual.guia_completo ? "Guia completo" : "Guia geral da IA"}</span>
-              <p className="discreto">
-                {trofeus(atual.conquistados)} de {trofeus(atual.total)} troféus · {atual.progresso}%
-              </p>
-            </div>
+        <section className="palco" style={estiloDoTema(atual.tema, atual.cor_base, atual.cor_destaque)} aria-labelledby="palco-titulo">
+          <RotaDoPalco parar={Boolean(reduzir)} />
+          <p className="palco__ola">{nome ? `${saudacao()}, ${nome}. Você parou aqui:` : "Você parou aqui:"}</p>
+          <div className="palco__arte">
+            {arte ? (
+              // eslint-disable-next-line @next/next/no-img-element -- export estático
+              <img src={arte} alt="" referrerPolicy="no-referrer" decoding="async" />
+            ) : (
+              <Capa src={atual.capa ?? atual.icone} cor={atual.cor_base} largura={900} className="palco__capa" carregar="eager" />
+            )}
           </div>
-          <span className="rota" aria-hidden="true">
-            <motion.span
-              className="rota__preenchida"
-              initial={{ scaleX: reduzir ? atual.progresso / 100 : 0 }}
-              animate={{ scaleX: atual.progresso / 100 }}
-              transition={{ delay: reduzir ? 0 : duracao.transicao, duration: reduzir ? 0 : duracao.rota * 1.4, ease: curva.saida }}
-            />
+          <h2 id="palco-titulo" className="palco__titulo" data-tamanho={tamanho}>{atual.nome}</h2>
+          <span className="palco__numero">
+            <strong>{atual.progresso}%</strong>
+            {trofeus(atual.conquistados)} de {trofeus(atual.total)}
           </span>
-          <div>
-            <small className="rotulo">Próximo passo</small>
-            <p>{passo ?? "Abra o guia para ver seu próximo passo."}</p>
+          <div className="palco__passo">
+            <h3>Próximo passo</h3>
+            <p>{passo ? semMarcas(passo) : "Abra o guia para ver seu próximo passo."}</p>
+            <Link href={`/jogo/?id=${encodeURIComponent(atual.id)}`} className="botao botao--claro">Continuar guia</Link>
           </div>
-          <span className="botao botao--claro">Continuar guia</span>
-        </Link>
+          <div className="fita" aria-hidden="true">
+            <span className="fita__corre">{Array.from({ length: 16 }, (_, i) => <span key={i}>{fita}</span>)}</span>
+          </div>
+        </section>
       )}
+
+      {novas.slice(0, 1).map((j) => (
+        <Link key={j.id} href={`/platina/?id=${encodeURIComponent(j.id)}`} className="cartao platina-nova" style={estiloDoTema(j.tema, j.cor_base, j.cor_destaque)}>
+          <Capa src={j.capa ?? j.icone} cor={j.cor_base} className="capa capa--pequena" />
+          <span>
+            <small className="rotulo">Platina nova</small>
+            <strong>{j.nome}</strong>
+          </span>
+          <Emblema nivel="platina" tamanho={40} brilho />
+          <span className="sr-only">Abrir a celebração</span>
+        </Link>
+      ))}
 
       {resumo && (
         <div className="inicio__progresso">
           {quaseLa.length > 0 && (
-            <section className="cartao quase" aria-labelledby="quase">
+            <section className="quase" aria-labelledby="quase">
               <h2 id="quase" className="quase__titulo">Quase lá</h2>
               <ul className="quase__lista">
-                {quaseLa.map((q, i) => (
-                  <motion.li
-                    key={q.jogo_id}
-                    initial={reduzir ? false : { opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ delay: reduzir ? 0 : Math.min(i, 7) * escalonamento, duration: duracao.transicao, ease: curva.saida }}
-                  >
+                {quaseLa.map((q) => (
+                  <li key={q.jogo_id}>
                     <Link href={`/jogo/?id=${encodeURIComponent(q.jogo_id)}`} className="quase__item">
                       <Capa src={q.capa} className="capa capa--pequena" />
                       <span>
@@ -159,7 +131,7 @@ export default function Inicio() {
                       </span>
                       <span className="quase__pct">{q.progresso}%</span>
                     </Link>
-                  </motion.li>
+                  </li>
                 ))}
               </ul>
             </section>
@@ -169,31 +141,47 @@ export default function Inicio() {
       )}
 
       {outros.length > 0 && (
-        <section aria-labelledby="trocar">
+        <section className="album" aria-labelledby="album">
           <div className="secao__linha">
-            <h2 id="trocar" className="secao">Trocar de jogo</h2>
-            <Link href="/buscar/" className="link-botao">Buscar outro</Link>
+            <h2 id="album">Seu álbum</h2>
+            <Link href="/buscar/" className="link-botao">Buscar outro jogo</Link>
           </div>
-          <ul className="lista">
-            {outros.slice(0, 30).map((jogo) => (
-              <li key={jogo.id}>
-                <Link href={`/jogo/?id=${encodeURIComponent(jogo.id)}`} className="lista__item">
-                  <Capa src={jogo.capa ?? jogo.icone} cor={jogo.cor_base} largura={120} className="capa capa--mini" />
-                  <span>
-                    <strong>{jogo.nome}</strong>
-                    <span className="discreto">
-                      {jogo.conquistados.platina > 0 ? "Platinado" : jogo.guia_completo ? "Guia completo" : "Guia geral da IA"} · {trofeus(jogo.conquistados)} de {trofeus(jogo.total)}
+          <ul className="album__grade">
+            {outros.slice(0, 30).map((jogo) => {
+              const platinado = jogo.conquistados.platina > 0;
+              return (
+                <li key={jogo.id}>
+                  <Link href={`/jogo/?id=${encodeURIComponent(jogo.id)}`} className="figurinha" data-platina={platinado || undefined}>
+                    <Capa src={jogo.capa ?? jogo.icone} cor={jogo.cor_base} largura={360} className="figurinha__capa" />
+                    <span className="figurinha__nome">{jogo.nome}</span>
+                    <span className="figurinha__dados">
+                      {platinado ? "Platinado" : `${trofeus(jogo.conquistados)} de ${trofeus(jogo.total)}`}
+                      {platinado && <Emblema nivel="platina" tamanho={22} decorativo />}
                     </span>
-                  </span>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                    <path d="M9 6l6 6-6 6" />
-                  </svg>
-                </Link>
-              </li>
-            ))}
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         </section>
       )}
     </div>
+  );
+}
+
+// A rota da marca, desenhada à mão por trás do jogo atual. Desenha-se uma vez ao abrir.
+function RotaDoPalco({ parar }: { parar: boolean }) {
+  return (
+    <svg className="palco__rota" viewBox="0 0 1200 620" fill="none" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+      <motion.path
+        d="M-20 520 C 120 420 60 250 190 240 S 330 420 230 440 S 170 250 420 170 S 760 60 860 190 S 760 380 900 400 S 1120 220 1230 120"
+        stroke="currentColor"
+        strokeWidth="5"
+        strokeLinecap="round"
+        initial={{ pathLength: parar ? 1 : 0 }}
+        animate={{ pathLength: 1 }}
+        transition={{ duration: parar ? 0 : duracao.palco, ease: curva.saida }}
+      />
+    </svg>
   );
 }

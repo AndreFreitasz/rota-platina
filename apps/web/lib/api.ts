@@ -1,5 +1,5 @@
 import { fontesExemplo, jogosExemplo, passosExemplo, respostaExemplo, resumoExemplo, roteiroExemplo, videosExemplo } from "./exemplo";
-import type {
+import type { Categoria, GuiaTrofeu, SecaoGuia,
   EtapaRoteiro,
   Fonte,
   Jogo,
@@ -430,8 +430,9 @@ interface RoteiroDaApi {
     descricao: string;
     horas?: string | null;
     onde?: string | null;
-    trofeus: { id: number; como: string; perdivel: boolean }[];
+    trofeus: { id: number; como: string; perdivel: boolean; categoria?: Categoria; com_bug?: boolean }[];
   }[];
+  saber?: SecaoGuia[];
   fontes?: Fonte[];
   videos?: Video[];
 }
@@ -446,9 +447,9 @@ export async function buscarRoteiro(jogoId: string, trofeusDoJogo?: Trofeu[]): P
   const porId = new Map(trofeus.map((t) => [t.id, t]));
   const etapas = roteiro.etapas.map((etapa) => {
     const lista = etapa.trofeus
-      .map(({ id, como, perdivel }): Trofeu | null => {
+      .map(({ id, como, perdivel, categoria, com_bug }): Trofeu | null => {
         const t = porId.get(id);
-        return t ? { ...t, como, perdivel: perdivel || t.perdivel } : null;
+        return t ? { ...t, como, categoria, com_bug, perdivel: perdivel || t.perdivel } : null;
       })
       .filter((t): t is Trofeu => t !== null);
     const nivel = lista.reduce<Nivel>((maior, t) => (ORDEM.indexOf(t.nivel) > ORDEM.indexOf(maior) ? t.nivel : maior), "bronze");
@@ -474,6 +475,7 @@ export async function buscarRoteiro(jogoId: string, trofeusDoJogo?: Trofeu[]): P
       online: r.online,
       dicas: r.dicas ?? [],
     },
+    saber: roteiro.saber ?? [],
     etapas,
     fontes: roteiro.fontes ?? [],
     videos: roteiro.videos ?? [],
@@ -500,4 +502,39 @@ export async function perguntarAoEspecialista(params: {
       conversa: (params.conversa ?? []).slice(-3).map((t) => ({ pergunta: t.pergunta.slice(0, 1000), resposta: t.resposta.slice(0, 2000) })),
     }),
   });
+}
+
+// ---------- Guia de cada troféu ----------
+
+const guiasAbertos = new Map<string, GuiaTrofeu>();
+
+// Página completa de um troféu. Já escrita, volta na hora. Se outro pedido deste jogo estiver escrevendo
+// (409), espera a vez: muitas vezes a página pedida sai junto.
+export async function buscarGuiaTrofeu(jogoId: string, trofeu: Trofeu, vivo: () => boolean = () => true): Promise<GuiaTrofeu> {
+  const chave = `${jogoId}:${trofeu.id}`;
+  const pronto = guiasAbertos.get(chave);
+  if (pronto) return pronto;
+  if (!API) {
+    return {
+      id: trofeu.id, resumo: trofeu.descricao, tempo: "40 min", dificuldade: 3, quando: "A partir do capítulo 3",
+      texto: "Página de exemplo, escrita para a demonstração.\n\nCom o servidor ligado, aqui entram a estratégia e os erros comuns.",
+      passos: ["Abra o mapa e marque a **Ponte de Gelo**.", "Pegue o primeiro atrás da cachoeira."],
+      listas: [{ titulo: "Colecionáveis da ponte", contagem: "3 de 3", itens: [{ nome: "Runa da cachoeira", onde: "Atrás da queda-d'água" }, { nome: "Runa do guarda", onde: "Baú na torre leste" }] }],
+      dicas: ["Faça junto com a missão do ferreiro."], avisos: [], relacionados: [], videos: [], fontes: [],
+    };
+  }
+  for (let tentativa = 0; ; tentativa++) {
+    try {
+      const guia = await pedir<GuiaTrofeu>("/guia/trofeu", {
+        method: "POST",
+        body: JSON.stringify({ jogo_id: jogoId, trofeu_id: trofeu.id }),
+        demorado: "pesquisa",
+      });
+      guiasAbertos.set(chave, guia);
+      return guia;
+    } catch (erro) {
+      if (!(erro instanceof ErroDaApi) || erro.status !== 409 || tentativa >= 20 || !vivo()) throw erro;
+      await esperar(12000);
+    }
+  }
 }

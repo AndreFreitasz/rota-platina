@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.config import Settings, get_settings
 from app.db import PassoSalvo, SessaoDB, UsuarioDB, agora, banco, criar_tabelas
 from app.schemas import (
+    GuiaTrofeu,
     Jogo,
     JogoDetalhe,
     JogoId,
@@ -25,6 +26,7 @@ from app.schemas import (
     PedidoConectarPSN,
     PedidoEntrar,
     PedidoExcluirConta,
+    PedidoGuiaTrofeu,
     PedidoPerfil,
     PedidoPergunta,
     PedidoProximoPasso,
@@ -422,7 +424,7 @@ async def proximo_passo(
 ):
     jogo, trofeus = await _jogo_e_trofeus(db, psn, online_id, pedido.jogo_id)
     conquistados = sorted(t.id for t in trofeus if t.conquistado)
-    impressao = hashlib.sha256(json.dumps(conquistados).encode()).hexdigest()
+    impressao = hashlib.sha256(json.dumps(["pt-BR", conquistados]).encode()).hexdigest()
     salvo = db.get(PassoSalvo, (usuario.id, pedido.jogo_id))
     explicito = pedido.novo or pedido.capitulo or pedido.pergunta
     # Sem troféu novo na PSN nesse jogo (e sem pedido explícito): o passo guardado volta, sem gastar a IA.
@@ -510,12 +512,74 @@ async def roteiro(
                 f"Você já montou {settings.limite_roteiros_novos_por_dia} roteiros novos hoje. Os já montados continuam abrindo.",
             )
         jogo, trofeus = await _jogo_e_trofeus(db, psn, online_id, pedido.jogo_id)
+        ingles = await psn.nomes_em_ingles(pedido.jogo_id, jogo.plataforma or "PS5")
         prazo = _prazo_da_ia(inicio)
         _gastar_cota(usuario, db)
-        novo = await ia.roteiro(jogo, trofeus, prazo)
+        novo = await ia.roteiro(jogo, trofeus, prazo, ingles)
         metadados.completar_roteiro(novo, trofeus)
         metadados.salvar_roteiro(db, pedido.jogo_id, novo)
         return novo
+    finally:
+        cache.liberar(trava)
+
+
+TROFEUS_POR_PEDIDO = 4  # o troféu aberto e os próximos da mesma etapa: a pesquisa é quase a mesma
+
+
+@app.get("/guia/trofeus/{jogo_id}", response_model=list[int])
+def trofeus_com_guia(jogo_id: JogoId, usuario: UsuarioDB = Depends(usuario_atual), db: Session = Depends(banco)):
+    """Troféus deste jogo que já têm página escrita (abrem na hora)."""
+    return sorted(metadados.guias_de_trofeus(db, jogo_id))
+
+
+@app.post("/guia/trofeu", response_model=GuiaTrofeu)
+@limiter.limit(settings.limite_ia)
+async def guia_do_trofeu(
+    request: Request,
+    pedido: PedidoGuiaTrofeu,
+    usuario: UsuarioDB = Depends(usuario_atual),
+    db: Session = Depends(banco),
+    online_id: str = Depends(psn_da_conta),
+    psn: ProvedorPSN = Depends(provedor),
+    ia: Especialista = Depends(especialista),
+):
+    inicio = time.monotonic()
+    prontos = metadados.guias_de_trofeus(db, pedido.jogo_id)
+    if pedido.trofeu_id in prontos:  # já escrita (por este ou outro jogador): não gasta nada
+        return prontos[pedido.trofeu_id]
+    _conferir_ia(usuario, db)
+    trava = f"gerando-guia:{pedido.jogo_id}"
+    if not cache.reservar(trava, 300):
+        raise HTTPException(status.HTTP_409_CONFLICT, "O Especialista já está escrevendo páginas deste jogo. Aguarde um instante.")
+    try:
+        jogo, trofeus = await _jogo_e_trofeus(db, psn, online_id, pedido.jogo_id)
+        alvo = next((t for t in trofeus if t.id == pedido.trofeu_id), None)
+        if alvo is None:
+            raise HTTPException(404, "Esse troféu não é deste jogo.")
+        if not cache.contar(f"guia-trofeu:{usuario.id}", 86400, settings.limite_guias_por_dia):
+            raise HTTPException(
+                status.HTTP_429_TOO_MANY_REQUESTS,
+                "Você já abriu muitas páginas novas hoje. As que já estão escritas continuam abrindo.",
+            )
+        roteiro = metadados.roteiro_salvo(db, pedido.jogo_id)
+        etapa = next((e for e in (roteiro.etapas if roteiro else []) if any(t.id == alvo.id for t in e.trofeus)), None)
+        ordem = [t.id for t in etapa.trofeus] if etapa else []
+        por_id = {t.id: t for t in trofeus}
+        vizinhos = [
+            por_id[i] for i in (ordem[ordem.index(alvo.id) + 1 :] if ordem else [])
+            if i in por_id and i not in prontos and not por_id[i].conquistado
+        ]
+        alvos = [alvo, *vizinhos][:TROFEUS_POR_PEDIDO]
+        ingles = await psn.nomes_em_ingles(pedido.jogo_id, jogo.plataforma or "PS5")
+        prazo = _prazo_da_ia(inicio)
+        _gastar_cota(usuario, db)
+        novos = await ia.guias_de_trofeus(jogo, trofeus, alvos, roteiro, prazo, ingles)
+        novos = [metadados.sanear_guia_trofeu(g, set(por_id)) for g in novos]
+        metadados.salvar_guias_de_trofeus(db, pedido.jogo_id, novos)
+        guia = next((g for g in novos if g.id == alvo.id), None)
+        if guia is None:
+            raise IAIndisponivel("sem o troféu pedido")
+        return guia
     finally:
         cache.liberar(trava)
 

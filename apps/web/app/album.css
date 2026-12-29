@@ -1,0 +1,281 @@
+/* Identidade "álbum de figurinhas": troféu é figurinha, o que falta é espaço tracejado, a rota costura tudo.
+   Vem depois de globals.css: troca os tokens e redesenha casca, início, busca, acesso e guia. */
+:root {
+  --noite: #16123f;
+  --papel: #f3f1ff;
+  --goiaba: #ff4d74;
+  --manga: #ffc22e;
+  --piscina: #3de0d0;
+
+  --fundo: var(--noite);
+  --superficie: #211b58;
+  --elevado: #2c256e;
+  --linha: #453c93;
+  --linha-suave: #342c7c;
+  --texto: #f7f5ff;
+  --texto-2: #b5aee3;
+  --texto-3: #d9d4f6;
+  --platina: var(--piscina);
+  --platina-forte: var(--piscina);
+  --platina-fundo: #1c2f6b;
+  --platina-borda: #3f7fa6;
+  --perdivel: var(--manga);
+  --perdivel-fundo: #3a2a35;
+  --perdivel-borda: #7d5b2c;
+  --perdivel-borda-forte: #a87a2c;
+  --gradiente-rota: linear-gradient(90deg, var(--goiaba), var(--manga));
+  --fonte-titulo: "Anybody Variable", "Hanken Grotesk Variable", system-ui, sans-serif;
+  --fonte-texto: "Hanken Grotesk Variable", system-ui, sans-serif;
+  --raio: 10px;
+}
+body { font-size: 16px; }
+h1, h2, h3 { font-weight: 850; font-stretch: 118%; letter-spacing: -0.015em; line-height: 1.08; text-wrap: balance; }
+.rotulo { font-size: 14px; font-weight: 650; letter-spacing: 0; text-transform: none; }
+:focus-visible { outline: 3px solid var(--manga); }
+.botao { border-radius: 8px; border-width: 2px; font-weight: 750; }
+.botao--claro { background: var(--manga); border-color: var(--manga); color: var(--noite); }
+.botao--perguntar { background: var(--goiaba); border-color: var(--goiaba); color: var(--noite); }
+.selo, .chip, .chip-info { border-radius: 6px; }
+.chip { border-width: 2px; background: transparent; font-weight: 650; }
+.chip[aria-pressed="true"] { background: var(--manga); border-color: var(--manga); color: var(--noite); }
+.logo { font-weight: 900; font-stretch: 125%; }
+
+/* ---------- Casca: barra solta no topo (computador) e embaixo (celular) ---------- */
+.casca, .guia, .perfil { --largura-palco: 100vw; }
+.conteudo { max-width: 1240px; padding: 28px 20px 130px; }
+.nav {
+  inset: auto 12px 14px; padding: 6px; border: 0; border-radius: 14px; background: var(--papel);
+  box-shadow: 0 10px 30px rgba(10, 6, 45, 0.45);
+}
+.nav__item { border-radius: 10px; color: #4a4380; font-size: 12px; font-weight: 650; }
+.nav__item[aria-current="page"] { background: var(--noite); color: var(--papel); }
+@media (min-width: 960px) {
+  .casca { flex-direction: column; }
+  .nav {
+    position: fixed; inset: 18px auto auto 50%; translate: -50% 0; z-index: 20; width: auto; height: auto;
+    flex-direction: row; align-items: center; gap: 4px; padding: 6px 6px 6px 18px;
+  }
+  .nav__logo { padding: 0 18px 0 0; color: var(--noite); }
+  .nav__item { min-height: 44px; padding: 0 16px; font-size: 15px; gap: 8px; }
+  .nav__item[aria-current="page"] { background: var(--noite); }
+  .conteudo { padding: 112px 40px 96px; }
+  .guia, .perfil { --respiro: 112px; }
+  .celebracao { margin: -112px -40px -96px; padding: 120px 40px 80px; }
+  .celebracao__palco { inset: 0; }
+}
+
+/* ---------- Início ---------- */
+.inicio { gap: 56px; }
+.palco { position: relative; isolation: isolate; display: grid; gap: 14px; }
+.palco--carregando { min-height: 460px; border: 3px dashed var(--linha); border-radius: var(--raio); }
+.palco__rota { position: absolute; z-index: -2; left: 50%; top: -40px; width: 100vw; height: calc(100% + 80px); translate: -50% 0; color: var(--goiaba); }
+.palco__ola { font-size: 17px; font-weight: 600; color: var(--texto-3); }
+.palco__arte { position: relative; z-index: -1; aspect-ratio: 16 / 10; border: 8px solid var(--papel); border-radius: 14px; overflow: hidden; rotate: -1.5deg; background: var(--elevado); }
+.palco__arte img, .palco__capa, .palco__capa img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.palco__titulo {
+  margin: -62px 0 0 -4px; font-size: clamp(44px, 13vw, 132px); font-weight: 900; font-stretch: 140%; line-height: 0.9; letter-spacing: -0.035em;
+  overflow-wrap: anywhere; color: var(--papel); text-shadow: 0 0 1px var(--noite), 0 4px 0 var(--noite), 0 0 26px rgba(22, 18, 63, 0.7);
+}
+.palco__titulo[data-tamanho="medio"] { font-size: clamp(38px, 10vw, 104px); }
+.palco__titulo[data-tamanho="longo"] { font-size: clamp(32px, 7.6vw, 76px); }
+.palco__numero {
+  position: absolute; right: -4px; top: 14px; display: grid; place-items: center; align-content: center; width: 118px; height: 118px;
+  border-radius: 50%; background: var(--piscina); color: var(--noite); border: 5px solid var(--papel); rotate: 9deg; font-size: 14px; font-weight: 700;
+}
+.palco__numero strong { font-family: var(--fonte-titulo); font-size: 34px; font-weight: 900; line-height: 1; }
+.palco__passo { display: grid; justify-items: start; gap: 8px; padding: 20px; border-radius: var(--raio); background: var(--papel); color: var(--noite); }
+.palco__passo h3 { font-size: 17px; }
+.palco__passo p { font-size: 18px; line-height: 1.4; max-width: 46ch; }
+.palco__passo .botao { margin-top: 6px; }
+.fita { width: 100vw; margin: 18px 0 0 calc(50% - 50vw); padding: 10px 0; overflow: hidden; background: var(--goiaba); color: var(--noite); rotate: -1.6deg; scale: 1.03; }
+.fita__corre { display: flex; width: max-content; animation: fita-corre 60s linear infinite; }
+.fita__corre > span { padding-right: 44px; font-family: var(--fonte-titulo); font-size: 26px; font-weight: 900; font-stretch: 130%; white-space: nowrap; }
+@keyframes fita-corre { to { transform: translateX(-50%); } }
+@media (min-width: 960px) {
+  .palco { grid-template-columns: minmax(0, 1.7fr) minmax(300px, 1fr); column-gap: 36px; align-items: end; }
+  .palco__ola, .palco__titulo, .fita { grid-column: 1 / -1; }
+  .palco__arte { grid-column: 1; grid-row: 2; aspect-ratio: 16 / 8.4; }
+  .palco__passo { grid-column: 2; grid-row: 2; align-self: center; padding: 28px; rotate: 1.2deg; }
+  .palco__titulo { grid-row: 3; margin-top: -96px; }
+  .palco__numero { right: 31%; top: 22px; width: 148px; height: 148px; }
+  .palco__numero strong { font-size: 44px; }
+  .fita { grid-row: 4; }
+}
+
+.inicio__progresso { gap: 32px; }
+.quase { display: grid; gap: 12px; align-content: start; }
+.quase__titulo, .album h2, .secao { font-size: clamp(26px, 4vw, 40px); }
+.quase__lista { gap: 0; }
+.quase__item { margin: 0; padding: 12px 0; border-radius: 0; border-top: 2px solid var(--linha); }
+.quase__item:hover { background: var(--superficie); }
+.quase__pct { font-size: 24px; font-weight: 900; color: var(--manga); }
+.nivel { align-self: start; }
+.album { display: grid; gap: 20px; }
+.album__grade, .resultados { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(168px, 44%), 1fr)); gap: 22px 18px; }
+.figurinha, .resultado {
+  display: flex; flex-direction: column; gap: 8px; height: 100%; padding: 8px 8px 12px; border-radius: 10px; background: var(--papel); color: var(--noite);
+  text-decoration: none; transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.album__grade > li:nth-child(4n + 2) .figurinha, .resultados > li:nth-child(4n + 2) .resultado { rotate: 1.3deg; }
+.album__grade > li:nth-child(5n + 4) .figurinha, .resultados > li:nth-child(5n + 4) .resultado { rotate: -1.4deg; }
+.figurinha:hover, .resultado:hover { transform: translateY(-6px); }
+.figurinha__capa, .resultado__capa { display: block; aspect-ratio: 1; border: 0; border-radius: 5px; overflow: hidden; }
+.figurinha__capa img, .resultado__capa img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.resultado:hover .resultado__capa { transform: none; }
+.figurinha__nome, .resultado__texto strong { font-weight: 750; line-height: 1.2; overflow-wrap: anywhere; }
+.figurinha__dados { display: flex; align-items: center; justify-content: space-between; margin-top: auto; font-size: 14px; color: #4a4380; }
+.figurinha[data-platina] { background: var(--piscina); }
+.figurinha[data-platina] .figurinha__dados { color: var(--noite); font-weight: 700; }
+.resultado .discreto { color: #4a4380; }
+.resultado .selo--platina { background: var(--piscina); border-color: var(--piscina); color: var(--noite); }
+
+/* ---------- Buscar e páginas simples ---------- */
+.saudacao h1 { font-size: clamp(48px, 11vw, 120px); font-weight: 900; font-stretch: 140%; letter-spacing: -0.035em; line-height: 0.95; }
+.busca__campo { min-height: 68px; border-radius: 10px; background: var(--papel); border: 0; color: #4a4380; }
+.busca__campo:focus-within { box-shadow: 0 0 0 4px var(--manga); }
+.busca__campo input { color: var(--noite); font-size: 20px; }
+.busca__campo input::placeholder { color: #6a63a0; }
+
+/* ---------- Entrar, criar conta, conectar ---------- */
+.acesso__frase { font-family: var(--fonte-titulo); font-weight: 900; font-stretch: 135%; line-height: 0.95; }
+@media (min-width: 960px) { .acesso__arte { background: var(--goiaba); } .acesso__arte .acesso__frase, .acesso__arte .logo { color: var(--noite); } .acesso__frase { font-size: clamp(40px, 4.6vw, 72px); } }
+
+/* ---------- Guia: pôster do jogo em cima, página do álbum embaixo ---------- */
+.guia, .guia__carregando { max-width: 1240px; }
+.heroi__titulo { max-width: 16ch; }
+.heroi__capa { border: 6px solid var(--papel); border-radius: 12px; rotate: -2.5deg; }
+.heroi__fatos li, .heroi__selo { border-radius: 6px; }
+.guia .abas, .guia .abas__fundo { border-radius: 10px; }
+.guia .abas__fundo { background: var(--manga); box-shadow: none; }
+.guia .abas__item { font-size: 16px; }
+.guia .abas__item[aria-selected="true"] { color: var(--noite); }
+
+.guia__painel { position: relative; padding: 32px 0 60px; margin-bottom: -130px; color: var(--texto); }
+.guia__painel::before { content: ""; position: absolute; z-index: -1; inset: 0 auto 0 50%; width: 100vw; translate: -50% 0; background: var(--papel); }
+.guia__painel, .guia__painel .roteiro, .guia__painel .especialista {
+  --fundo: #ffffff; --superficie: #ffffff; --elevado: #e9e5fb; --linha: #c9c1ee; --linha-suave: #ddd7f6;
+  --texto: #16123f; --texto-2: #575082; --texto-3: #37316b;
+  --bronze-vivo: #a4501f; --prata-viva: #5a6480; --ouro-vivo: #8a5e00; --platina-viva: #1f56c4;
+  --perdivel: #a83c00; --perdivel-fundo: #ffeacc; --perdivel-borda: #f0b04a; --perdivel-borda-forte: #e08a1e; --perdivel-texto: #4f2300;
+  --erro: #a81e2e; --erro-fundo: #ffe3e6; --erro-borda: #f0a3ad;
+  --platina: #16123f; --platina-fundo: #e4e0fb; --platina-borda: #b3a9e6;
+  --acento: #ff4d74; --acento-texto: #b3123c; --acento-suave: #ffe1e8; --acento-borda: #ffb0c1;
+}
+.guia__painel a { color: var(--acento-texto); }
+.guia__painel :focus-visible { outline-color: #b3123c; }
+.guia__painel .cartao { background: var(--superficie); border: 2px solid var(--noite); }
+.guia__painel .botao--claro { background: var(--manga); }
+.guia__painel .botao--perguntar { background: var(--goiaba); border-color: var(--goiaba); color: var(--noite); }
+.guia__painel .especialista { background: #fff; border: 2px solid var(--noite); border-radius: var(--raio); }
+.guia__painel .chip { background: #fff; color: var(--texto); }
+.guia__painel .chip[aria-pressed="true"] { background: var(--noite); border-color: var(--noite); color: var(--papel); }
+.guia__painel .video__play .icone { color: #fff; }
+.passo h2 { font-size: clamp(24px, 3vw, 34px); }
+@media (min-width: 960px) { .guia__painel { padding-top: 48px; margin-bottom: -96px; } }
+@media (min-width: 1200px) { .guia__passo { top: 160px; } }
+
+/* Roteiro */
+.roteiro { gap: 28px; }
+.roteiro__topo h2 { font-size: clamp(38px, 7vw, 84px); font-weight: 900; font-stretch: 135%; line-height: 0.95; letter-spacing: -0.03em; }
+.roteiro__topo p { margin-top: 12px; font-size: 18px; max-width: 60ch; }
+.roteiro__barra h3, .saber > h3, .referencias__cabeca, .dicas__titulo { font-size: 26px; }
+.painel { background: var(--noite); color: var(--papel); border: 0; }
+.painel, .guia__painel .painel {
+  --texto: #f7f5ff; --texto-2: #b5aee3; --texto-3: #d9d4f6; --superficie: #211b58; --elevado: #2c256e; --linha: #453c93; --linha-suave: #342c7c;
+  --acento-texto: #ffc22e; --bronze-vivo: #f0a072; --prata-viva: #cfd7e3; --ouro-vivo: #ffc22e; --platina-viva: #9cc8ff;
+  --perdivel: #ffc22e; --perdivel-fundo: #3a2a35; --perdivel-borda-forte: #a87a2c;
+}
+.painel__rotulo, .etapa__rotulo, .trofeu-cartao__como-rotulo, .referencias__titulo { font-size: 14px; letter-spacing: 0; text-transform: none; }
+.painel__nota { font-size: 64px; font-weight: 900; font-stretch: 130%; }
+.painel__numeros > div { border-radius: 8px; border: 0; }
+.dicas { background: var(--manga); border: 0; color: var(--noite); }
+.dicas .dicas__titulo .icone { color: var(--noite); }
+.dicas .dicas__lista li { font-size: 16px; color: var(--noite); }
+.dicas .dicas__lista li::before { background: var(--noite); }
+.saber { display: grid; gap: 0; }
+.saber > h3 { margin-bottom: 12px; }
+.saber details { border-top: 2px solid var(--noite); }
+.saber details:last-child { border-bottom: 2px solid var(--noite); }
+.saber summary { padding: 14px 0; font-size: 18px; font-weight: 750; cursor: pointer; }
+.saber details p, .etapa__descricao p, .pagina-trofeu__texto p { max-width: 68ch; font-size: 17px; line-height: 1.6; }
+.saber details p, .etapa__descricao p, .pagina-trofeu__texto p { margin-bottom: 14px; }
+.etapa__marco { border-radius: 8px; rotate: -4deg; }
+.etapa__linha { width: 0; border-left: 4px dashed var(--goiaba); background: none; opacity: 0.55; }
+.etapa__linha--feita { border-left-style: solid; opacity: 1; }
+.etapa__cartao, .etapa__cartao--aberto { border: 2px solid var(--noite); border-radius: var(--raio); box-shadow: none; background: #fff; }
+.etapa__titulo { font-size: clamp(20px, 2.6vw, 28px); font-weight: 850; font-stretch: 118%; }
+.trofeus-lista { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 14px; }
+.trofeus-lista > li, .trofeus-lista .trofeu-cartao { height: 100%; }
+
+/* Figurinha do troféu: falta = espaço tracejado; conquistada = colada */
+.trofeu-cartao { padding: 14px; border-radius: 10px; border: 2px dashed color-mix(in srgb, var(--nivel) 60%, transparent); background: #fff; }
+.trofeu-cartao--feito { border-style: solid; border-color: var(--piscina); background: #d9f8f4; }
+.trofeu-cartao--feito .trofeu-cartao__icone, .trofeu-cartao--feito .trofeu-cartao__midia--emblema { opacity: 1; filter: none; }
+.trofeu-cartao--feito .trofeu-cartao__nome { color: var(--texto); }
+.trofeu-cartao__midia, .trofeu-cartao__icone { width: 64px; height: 64px; }
+.trofeu-cartao__icone { border-radius: 6px; }
+.trofeu-cartao__nome { font-size: 18px; font-weight: 800; font-stretch: 108%; }
+.trofeu-cartao__descricao { font-size: 15px; }
+.trofeu-cartao__como { padding: 0; background: none; border: 0; }
+.trofeu-cartao__como p { font-size: 16px; }
+.trofeu-cartao__abrir { align-self: flex-start; margin-top: auto; min-height: 44px; padding: 0 16px; border-color: var(--noite); background: transparent; color: var(--noite); }
+.trofeu-cartao__abrir:hover { background: var(--noite); color: var(--papel); }
+
+/* Página de um troféu */
+.pagina-trofeu { display: grid; gap: 20px; outline: 0; scroll-margin-top: 160px; }
+.pagina-trofeu__voltar { justify-self: start; gap: 6px; min-height: 44px; padding: 0 16px 0 10px; border-color: var(--noite); }
+.pagina-trofeu__voltar .icone { rotate: 90deg; }
+.pagina-trofeu__grade, .pagina-trofeu__corpo { display: grid; gap: 28px; min-width: 0; align-content: start; }
+.pagina-trofeu__corpo > .trofeu-cartao { padding: 20px; }
+.pagina-trofeu__corpo > .trofeu-cartao .trofeu-cartao__midia, .pagina-trofeu__corpo > .trofeu-cartao .trofeu-cartao__icone { width: 96px; height: 96px; }
+.pagina-trofeu__corpo > .trofeu-cartao .trofeu-cartao__nome { font-size: clamp(28px, 5vw, 52px); font-weight: 900; font-stretch: 128%; line-height: 1; }
+.pagina-trofeu h3 { font-size: 24px; margin-bottom: 12px; }
+.pagina-trofeu__resumo { max-width: 56ch; font-size: 21px; font-weight: 600; line-height: 1.4; }
+.pagina-trofeu__fatos { display: flex; flex-wrap: wrap; gap: 14px 36px; margin: 0; }
+.pagina-trofeu__fatos dt { font-size: 14px; color: var(--texto-2); }
+.pagina-trofeu__fatos dd { margin: 0; font-size: 18px; font-weight: 750; }
+.pagina-trofeu__passos { list-style: none; margin: 0; padding: 0; counter-reset: passo; display: grid; }
+.pagina-trofeu__passos li { counter-increment: passo; position: relative; display: grid; grid-template-columns: 40px minmax(0, 1fr); gap: 14px; padding-bottom: 20px; font-size: 17px; line-height: 1.55; }
+.pagina-trofeu__passos li::before { content: counter(passo); z-index: 1; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--goiaba); color: var(--noite); font-family: var(--fonte-titulo); font-weight: 900; }
+.pagina-trofeu__passos li:not(:last-child)::after { content: ""; position: absolute; left: 18px; top: 40px; bottom: 0; border-left: 4px dashed var(--goiaba); }
+.pagina-trofeu__passos li > span { padding-top: 7px; max-width: 66ch; }
+.pagina-trofeu__lista-topo { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 16px; }
+.pagina-trofeu__lista-topo > span { font-size: 15px; color: var(--texto-2); margin-bottom: 12px; }
+.pagina-trofeu__itens { list-style: none; margin: 0; padding: 0; border-top: 2px solid var(--noite); }
+.pagina-trofeu__itens li { border-bottom: 1px solid var(--linha); }
+.pagina-trofeu__itens label { display: grid; grid-template-columns: 24px minmax(0, 1fr); gap: 14px; padding: 12px 4px; cursor: pointer; }
+.pagina-trofeu__itens input { width: 24px; height: 24px; margin: 0; accent-color: #b3123c; }
+.pagina-trofeu__itens label > span { display: grid; gap: 2px; }
+.pagina-trofeu__itens small { font-size: 14.5px; color: var(--texto-2); }
+.pagina-trofeu__itens label:has(:checked) > span { opacity: 0.55; }
+.pagina-trofeu .dicas__lista li { font-size: 17px; }
+.pagina-trofeu__juntos { display: flex; flex-wrap: wrap; gap: 8px; }
+.pagina-trofeu__vizinhos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pagina-trofeu__vizinhos button { display: grid; gap: 2px; padding: 14px 16px; border: 2px solid var(--noite); border-radius: var(--raio); background: #fff; color: var(--noite); font-weight: 750; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.pagina-trofeu__vizinhos button:last-child:not(:first-child) { text-align: right; }
+.pagina-trofeu__vizinhos small { font-weight: 500; color: var(--texto-2); }
+.indice h3 { font-size: 18px; }
+.indice ul { list-style: none; margin: 0; padding: 0; }
+.indice button { width: 100%; min-height: 44px; padding: 8px 12px; border: 0; border-left: 5px solid var(--nivel); background: transparent; color: var(--noite); text-align: left; cursor: pointer; }
+.indice button:hover { background: var(--elevado); }
+.indice button[data-feito] { opacity: 0.6; text-decoration: line-through; }
+.indice button[aria-current] { background: var(--noite); color: var(--papel); font-weight: 700; opacity: 1; text-decoration: none; }
+@media (min-width: 1080px) {
+  .pagina-trofeu__grade { grid-template-columns: minmax(0, 1fr) 280px; gap: 56px; }
+  .indice { position: sticky; top: 164px; align-self: start; max-height: calc(100vh - 190px); overflow-y: auto; }
+}
+@media (prefers-reduced-motion: reduce) { .fita__corre { animation: none !important; } .figurinha, .resultado { transition: none; } }
+
+/* Ajustes vistos nas telas */
+.guia .abas__fundo { position: absolute; }
+.guia__painel { color-scheme: light; }
+.busca__campo input { color-scheme: light; }
+.pagina-trofeu { grid-column: 1 / -1; }
+.guia__painel .trofeu-cartao__selos, .guia__painel .trofeu-cartao__como, .guia__painel .trofeu-cartao__abrir { margin-left: 0; padding-left: 0; }
+.guia__painel .trofeu-cartao__abrir { padding-left: 16px; }
+@media (min-width: 960px) {
+  /* As abas flutuam logo abaixo da barra do topo, sem faixa: assim nada cobre a arte do jogo. */
+  .guia__abas { top: 84px; width: max-content; padding: 0; margin-block: 0 4px; }
+  .guia__abas::before { display: none; }
+  .guia .abas { background: var(--noite); box-shadow: 0 8px 24px rgba(10, 6, 45, 0.35); }
+}

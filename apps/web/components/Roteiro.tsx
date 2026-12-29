@@ -1,17 +1,17 @@
 "use client";
 
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { curva, duracao, escalonamento } from "@/lib/movimento";
-import type { EtapaRoteiro, Fonte, Nivel, ResumoRoteiro, Video } from "@/lib/tipos";
+import type { Categoria, EtapaRoteiro, Fonte, Nivel, ResumoRoteiro, SecaoGuia, Video } from "@/lib/tipos";
 
 import { CartaoTrofeu } from "./CartaoTrofeu";
 import { Emblema } from "./Emblema";
 import { Icone } from "./Icones";
 import { Dicas, PainelResumo } from "./PainelResumo";
+import { PaginaTrofeu, Paragrafos } from "./PaginaTrofeu";
 import { ListaFontes, ListaVideos, temReferencias } from "./Referencias";
-import { TextoDestaque } from "./TextoDestaque";
 
 type Filtro = "faltam" | "todos";
 
@@ -23,7 +23,37 @@ const COR_NIVEL: Record<Nivel, string> = {
   platina: "var(--platina-viva)",
 };
 
-export function Roteiro({ resumo, etapas, fontes = [], videos = [] }: { resumo: ResumoRoteiro; etapas: EtapaRoteiro[]; fontes?: Fonte[]; videos?: Video[] }) {
+const CATEGORIAS: [Categoria, string][] = [
+  ["historia", "História"],
+  ["secundaria", "Secundárias"],
+  ["colecionavel", "Colecionáveis"],
+  ["grind", "Repetição"],
+  ["habilidade", "Habilidade"],
+  ["online", "Online"],
+  ["diversos", "Diversos"],
+];
+
+// O troféu aberto fica no endereço (#trofeu-12): o voltar do navegador volta ao roteiro.
+function trofeuDoEndereco(): number | null {
+  const m = /^#trofeu-(\d+)$/.exec(typeof location === "undefined" ? "" : location.hash);
+  return m ? Number(m[1]) : null;
+}
+
+export function Roteiro({
+  resumo,
+  etapas,
+  saber = [],
+  fontes = [],
+  videos = [],
+  jogoId,
+}: {
+  resumo: ResumoRoteiro;
+  etapas: EtapaRoteiro[];
+  saber?: SecaoGuia[];
+  fontes?: Fonte[];
+  videos?: Video[];
+  jogoId?: string;
+}) {
   const todos = etapas.flatMap((e) => e.trofeus);
   const feitosNoTotal = todos.filter((t) => t.conquistado).length;
   const faltamNoTotal = todos.length - feitosNoTotal;
@@ -34,6 +64,26 @@ export function Roteiro({ resumo, etapas, fontes = [], videos = [] }: { resumo: 
   const [filtro, setFiltro] = useState<Filtro>("faltam");
   const filtroAtivo: Filtro = comFiltro ? filtro : "todos";
   const reduzir = useReducedMotion();
+  const [categoria, setCategoria] = useState<Categoria | null>(null);
+  const presentes = CATEGORIAS.filter(([c]) => todos.some((t) => t.categoria === c));
+  const [idAberto, setIdAberto] = useState<number | null>(trofeuDoEndereco);
+  useEffect(() => {
+    const ler = () => setIdAberto(trofeuDoEndereco());
+    window.addEventListener("popstate", ler);
+    return () => window.removeEventListener("popstate", ler);
+  }, []);
+  function abrirTrofeu(id: number | null) {
+    history.pushState(null, "", id === null ? location.pathname + location.search : `#trofeu-${id}`);
+    setIdAberto(id);
+  }
+  const trofeuAberto = jogoId && idAberto !== null ? todos.find((t) => t.id === idAberto) : undefined;
+  if (jogoId && trofeuAberto) {
+    return (
+      <section className="roteiro">
+        <PaginaTrofeu key={trofeuAberto.id} jogoId={jogoId} trofeu={trofeuAberto} etapas={etapas} aoAbrir={abrirTrofeu} aoVoltar={() => abrirTrofeu(null)} />
+      </section>
+    );
+  }
 
   return (
     <section className="roteiro" aria-labelledby="titulo-roteiro">
@@ -47,6 +97,18 @@ export function Roteiro({ resumo, etapas, fontes = [], videos = [] }: { resumo: 
       {/* Celular: tudo em uma coluna. A partir de 1200 px, resumo, dicas e fontes vão para a lateral. */}
       <PainelResumo resumo={resumo} etapas={etapas} />
       <Dicas dicas={resumo.dicas} />
+
+      {saber.length > 0 && (
+        <section className="saber" aria-labelledby="titulo-saber">
+          <h3 id="titulo-saber">O que saber antes</h3>
+          {saber.map((s, i) => (
+            <details key={s.titulo} open={i === 0}>
+              <summary>{s.titulo}</summary>
+              <Paragrafos texto={s.texto} />
+            </details>
+          ))}
+        </section>
+      )}
 
       <div className="roteiro__principal">
         <div className="roteiro__barra">
@@ -63,6 +125,16 @@ export function Roteiro({ resumo, etapas, fontes = [], videos = [] }: { resumo: 
           )}
         </div>
 
+        {presentes.length > 1 && (
+          <div className="chips" role="group" aria-label="Tipo de troféu">
+            {presentes.map(([c, nome]) => (
+              <button key={c} type="button" className="chip" aria-pressed={categoria === c} onClick={() => setCategoria(categoria === c ? null : c)}>
+                {nome}
+              </button>
+            ))}
+          </div>
+        )}
+
         {etapas.length === 0 ? (
           <div className="cartao vazio">
             <h3>Sem etapas ainda</h3>
@@ -75,8 +147,10 @@ export function Roteiro({ resumo, etapas, fontes = [], videos = [] }: { resumo: 
               const completa = etapa.total > 0 && etapa.feitos >= etapa.total;
               const proxima = etapas[i + 1];
               const perdiveis = etapa.trofeus.filter((t) => t.perdivel && !t.conquistado).length;
-              const visiveis = filtroAtivo === "faltam" ? etapa.trofeus.filter((t) => !t.conquistado) : etapa.trofeus;
-              const escondidos = etapa.trofeus.length - visiveis.length;
+              const doTipo = categoria ? etapa.trofeus.filter((t) => t.categoria === categoria) : etapa.trofeus;
+              if (categoria && doTipo.length === 0) return null;
+              const visiveis = filtroAtivo === "faltam" ? doTipo.filter((t) => !t.conquistado) : doTipo;
+              const escondidos = doTipo.length - visiveis.length;
               const fracao = etapa.total > 0 ? etapa.feitos / etapa.total : 0;
               return (
                 <li key={etapa.numero} className={completa ? "etapa etapa--completa" : "etapa"} data-nivel={etapa.nivel}>
@@ -175,9 +249,9 @@ export function Roteiro({ resumo, etapas, fontes = [], videos = [] }: { resumo: 
                         >
                           <div className="etapa__conteudo">
                             {etapa.descricao && (
-                              <p className="etapa__descricao">
-                                <TextoDestaque texto={etapa.descricao} />
-                              </p>
+                              <div className="etapa__descricao">
+                                <Paragrafos texto={etapa.descricao} />
+                              </div>
                             )}
                             {visiveis.length > 0 ? (
                               <ul className="trofeus-lista">
@@ -192,7 +266,7 @@ export function Roteiro({ resumo, etapas, fontes = [], videos = [] }: { resumo: 
                                       ease: curva.saida,
                                     }}
                                   >
-                                    <CartaoTrofeu trofeu={t} />
+                                    <CartaoTrofeu trofeu={t} aoAbrir={jogoId ? () => abrirTrofeu(t.id) : undefined} />
                                   </motion.li>
                                 ))}
                               </ul>

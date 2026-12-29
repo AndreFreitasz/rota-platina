@@ -61,7 +61,7 @@ export function Guarda({ children }: { children: React.ReactNode }) {
   if (publica || rota === CONECTAR) return <main className="acesso-casca">{children}</main>;
 
   return (
-    <div className="casca">
+    <div className="casca" data-pagina={rota.split("/")[1] || "inicio"}>
       <Navegacao />
       <main className="conteudo">{children}</main>
     </div>
