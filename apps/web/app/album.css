@@ -279,3 +279,10 @@ h1, h2, h3 { font-weight: 850; font-stretch: 118%; letter-spacing: -0.015em; lin
   .guia__abas::before { display: none; }
   .guia .abas { background: var(--noite); box-shadow: 0 8px 24px rgba(10, 6, 45, 0.35); }
 }
+.nav__logo .logo { white-space: nowrap; }
+.palco--carregando { display: grid; place-items: center; padding: 24px; text-align: center; font-size: 18px; font-weight: 600; color: var(--texto-3); }
+@media (min-width: 960px) {
+  .palco__passo { align-self: start; margin: 26px 0 124px; }
+  .palco__numero { right: auto; left: calc(63% - 170px); top: 10px; }
+}
+@media (min-width: 960px) and (max-width: 1239px) { .palco__titulo { font-size: 10.4vw; } .palco__titulo[data-tamanho="medio"] { font-size: 8.6vw; } }

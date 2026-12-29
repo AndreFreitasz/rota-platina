@@ -61,7 +61,7 @@ export default function Inicio() {
       <h1 className="sr-only">Início</h1>
       {erro && <p className="aviso" role="alert">{erro}</p>}
 
-      {!jogos && !erro && <div className="palco palco--carregando" aria-busy="true" aria-label="Carregando seus jogos" />}
+      {!jogos && !erro && <div className="palco palco--carregando" aria-busy="true"><p role="status">Lendo seus troféus na PSN. A primeira vez do dia leva até 1 minuto.</p></div>}
       {jogos && jogos.length === 0 && (
         <div className="cartao vazio">
           <h2>Nenhum jogo com troféus ainda</h2>
