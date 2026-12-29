@@ -187,7 +187,7 @@ def aplicar_meta(db: Session, jogos: list[Jogo]) -> list[Jogo]:
 # 4: nomes oficiais em pt-BR, "o que saber antes", categorias e etapas mais completas.
 # 3: troféus com "como conquistar", etapas com horas e onde, dicas, fontes e vídeos da pesquisa na web.
 VERSAO_ROTEIRO = 4
-VERSAO_GUIA_TROFEU = 1
+VERSAO_GUIA_TROFEU = 2
 
 
 def _limpo(texto: str | None, limite: int, paragrafos: bool = False) -> str | None:

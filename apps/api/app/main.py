@@ -523,7 +523,7 @@ async def roteiro(
         cache.liberar(trava)
 
 
-TROFEUS_POR_PEDIDO = 4  # o troféu aberto e os próximos da mesma etapa: a pesquisa é quase a mesma
+TROFEUS_POR_PEDIDO = 2  # o troféu aberto e o próximo da etapa: com mais, a pesquisa de cada um fica rasa
 
 
 @app.get("/guia/trofeus/{jogo_id}", response_model=list[int])

@@ -54,6 +54,8 @@ class Settings(BaseSettings):
     ia_dominios: Annotated[list[str], NoDecode] = Field(
         default_factory=lambda: [
             "mypst.com.br", "meups.com.br", "psxbrasil.com.br", "techtudo.com.br", "criticalhits.com.br", "eurogamer.pt",
+            "gtabase.com", "gamesradar.com", "eurogamer.net", "gamerant.com", "thegamer.com", "game8.co", "polygon.com",
+            "pushsquare.com", "neoseeker.com", "vg247.com", "rockpapershotgun.com",
             "psnprofiles.com", "powerpyx.com", "playstationtrophies.org", "truetrophies.com", "exophase.com",
             "fextralife.com", "fandom.com", "gamefaqs.gamespot.com", "ign.com", "reddit.com", "youtube.com", "youtu.be",
         ]

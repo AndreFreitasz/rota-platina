@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import date
 from typing import Any
 
 from pydantic import BaseModel
@@ -202,11 +203,12 @@ class Especialista:
         pesquisar: bool = False,
         max_buscas: int = 5,
         prazo: float | None = None,
+        fundo: bool = False,
     ) -> tuple[Any, set[str]]:
         """Chama a IA e devolve a resposta validada e os endereços que a pesquisa trouxe (vazio sem pesquisa)."""
         try:
             if self.provedor == "openai":
-                return await self._chamar_openai(modelo, texto, max_tokens, pesquisar, max_buscas, prazo)
+                return await self._chamar_openai(modelo, texto, max_tokens, pesquisar, max_buscas, prazo, fundo)
             return self._validar(modelo, await self._chamar_anthropic(ferramenta, texto, max_tokens)), set()
         except IAIndisponivel as erro:
             _log.warning("IA (%s/%s) respondeu fora do formato: %s", self.provedor, self.modelo, erro)
@@ -240,6 +242,7 @@ class Especialista:
         pesquisar: bool,
         max_buscas: int = 5,
         prazo: float | None = None,
+        fundo: bool = False,
     ) -> tuple[Any, set[str]]:
         # API Responses: saída no esquema pydantic, raciocínio e pesquisa na web na mesma chamada.
         pesquisar = pesquisar and bool(self.dominios)
@@ -252,9 +255,11 @@ class Especialista:
             "timeout": min(prazo or 270, 270) if pesquisar else min(prazo or 90, 90),
         }
         if self.raciocinio:
-            argumentos["reasoning"] = {"effort": self.raciocinio}
+            argumentos["reasoning"] = {"effort": "medium" if fundo else self.raciocinio}
         if pesquisar:
             busca = dict(BUSCA_NA_WEB)
+            if fundo:  # página de troféu: mais texto de cada fonte, para achar listas e locais
+                busca["search_context_size"] = "high"
             if self.dominios:
                 busca["filters"] = {"allowed_domains": self.dominios[:100]}
             argumentos["tools"] = [busca]
@@ -399,6 +404,13 @@ class Especialista:
         texto += (
             "\nEscreva a página do guia de cada troféu de 'trofeus_para_detalhar', no nível dos melhores guias de"
             " platina: quem ler não deve precisar de outro site."
+            f"\nHoje é {date.today():%d/%m/%Y}. O jogo já foi lançado e jogadores já têm estes troféus: o que você"
+            " lembra dele pode ser de antes do lançamento, então vale o que a pesquisa trouxer."
+            "\nPesquise cada troféu separadamente: primeiro em português; depois, se ainda faltar nome, local, ordem"
+            " ou contagem, em inglês com 'nome_em_ingles' + 'trophy guide' e com o assunto dele ('all ... locations',"
+            " 'mission list', 'gold medal'). Abra os guias encontrados e use os dados deles, com as suas palavras."
+            "\nNão escreva sobre a pesquisa nem sobre o que você não sabe ('não há informação confiável', 'não vou"
+            " inventar'). Se um detalhe não aparecer em fonte nenhuma, só deixe de fora."
             "\nEm 'texto', explique o que conta e o que não conta, quando fica disponível, a melhor estratégia e os"
             " erros comuns. Em 'passos', o caminho exato."
             "\nSe o troféu pede colecionáveis, uma linha de missões, desafios ou uma quantidade de coisas, liste em"
@@ -409,7 +421,7 @@ class Especialista:
             " jogador: não cite progresso de ninguém."
         )
         bruto, vistas = await self._chamar(
-            GuiasTrofeusIA, FERRAMENTA_GUIAS, texto, 24000, pesquisar=True, max_buscas=8, prazo=prazo
+            GuiasTrofeusIA, FERRAMENTA_GUIAS, texto, 24000, pesquisar=True, max_buscas=12, prazo=prazo, fundo=True
         )
         fontes, _ = links.filtrar(bruto.fontes, [], vistas, self.dominios)
         guias: dict[int, GuiaTrofeu] = {}
